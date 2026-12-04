@@ -1,0 +1,75 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --ops-bg: #f4f6f8;
+  --ops-panel: #ffffff;
+  --ops-ink: #0f172a;
+  --ops-muted: #64748b;
+  --ops-border: #e2e8f0;
+  --ops-accent: #0f766e;
+  --ops-sidebar: #0b1220;
+  --sev-1: #b91c1c;
+  --sev-2: #c2410c;
+  --sev-3: #a16207;
+  --sev-u: #64748b;
+  --chart-1: #0f766e;
+  --chart-2: #0369a1;
+  --chart-3: #7c3aed;
+  --chart-4: #ca8a04;
+  --chart-5: #be123c;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  color: var(--ops-ink);
+  background: var(--ops-bg);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+@layer components {
+  .ops-panel {
+    @apply rounded-md border border-slate-200 bg-white;
+  }
+
+  .ops-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500;
+  }
+
+  .ops-input {
+    @apply w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-700 focus:ring-1 focus:ring-teal-700;
+  }
+
+  .ops-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ops-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded border border-teal-800 bg-teal-800 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ops-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded border border-red-700 bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ops-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .ops-table th {
+    @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500;
+  }
+
+  .ops-table td {
+    @apply border-b border-slate-100 px-3 py-2 align-top text-slate-800;
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "fixtureVersion": "test-1.0",
+  "scenarioCode": "SYNTH",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "route",
+    "outcome",
+    "status_code",
+    "attempt_number",
+    "is_canary",
+    "mesh_rejected",
+    "on_edge_path",
+    "latency_ms",
+    "trace_id",
+    "span_id",
+    "request_key",
+    "observation_key"
+  ],
+  "rows": [
+    [0, "payments-api", "/pay", "SUCCESS", 200, 1, false, false, true, 12, "t1", "s1", "req-1", "obs-1"],
+    [250, "payments-api", "/pay", "ERROR", 500, 1, false, false, true, 90, "t2", "s2", "req-2", "obs-2"]
+  ]
+}

@@ -1,0 +1,137 @@
+import { apiFetch } from './api-client.js';
+
+/**
+ * @param {string|undefined} token
+ * @param {string} path
+ * @param {object} [init]
+ */
+function authed(token, path, init = {}) {
+  return apiFetch(path, { ...init, accessToken: token });
+}
+
+export const opsApi = {
+  overview: (token) => authed(token, '/api/overview'),
+  healthLive: () => apiFetch('/api/health/live'),
+  healthReady: () => apiFetch('/api/health/ready'),
+
+  me: (token) => authed(token, '/api/directory/me'),
+  services: (token) => authed(token, '/api/directory/services'),
+  sloConfigs: (token, serviceId) =>
+    authed(
+      token,
+      serviceId
+        ? `/api/directory/slo-configs?serviceId=${encodeURIComponent(serviceId)}`
+        : '/api/directory/slo-configs',
+    ),
+
+  meshTopology: (token) => authed(token, '/api/mesh/topology'),
+
+  listIncidents: (token, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set('status', params.status);
+    if (params.serviceId) q.set('serviceId', params.serviceId);
+    if (params.runId) q.set('runId', params.runId);
+    const qs = q.toString();
+    return authed(token, `/api/incidents${qs ? `?${qs}` : ''}`);
+  },
+
+  incidentHistory: (token, incidentId) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/history`),
+
+  incidentAudit: (token, incidentId) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/audit`),
+
+  investigate: (token, incidentId, body = {}) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/investigate`, {
+      method: 'POST',
+      body,
+    }),
+
+  reviewAttribution: (token, incidentId, body) =>
+    authed(
+      token,
+      `/api/incidents/${encodeURIComponent(incidentId)}/review-attribution`,
+      { method: 'POST', body },
+    ),
+
+  blastRadius: (token, incidentId, body = {}) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/blast-radius`, {
+      method: 'POST',
+      body,
+    }),
+
+  severity: (token, incidentId, body = {}) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/severity`, {
+      method: 'POST',
+      body,
+    }),
+
+  proposeRemediation: (token, incidentId, body = {}) =>
+    authed(
+      token,
+      `/api/incidents/${encodeURIComponent(incidentId)}/propose-remediation`,
+      { method: 'POST', body },
+    ),
+
+  verify: (token, incidentId, body = {}) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/verify`, {
+      method: 'POST',
+      body,
+    }),
+
+  close: (token, incidentId, body) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/close`, {
+      method: 'POST',
+      body,
+    }),
+
+  reopen: (token, incidentId, body) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/reopen`, {
+      method: 'POST',
+      body,
+    }),
+
+  evaluateSafety: (token, body) =>
+    authed(token, '/api/remediation/evaluate-safety', { method: 'POST', body }),
+  approve: (token, body) =>
+    authed(token, '/api/remediation/approve', { method: 'POST', body }),
+  reject: (token, body) =>
+    authed(token, '/api/remediation/reject', { method: 'POST', body }),
+  editPlan: (token, body) =>
+    authed(token, '/api/remediation/edit-plan', { method: 'POST', body }),
+  execute: (token, body) =>
+    authed(token, '/api/remediation/execute', { method: 'POST', body }),
+  replayAction: (token, body) =>
+    authed(token, '/api/remediation/replay-action', { method: 'POST', body }),
+
+  evaluateSli: (token, body) =>
+    authed(token, '/api/slo/evaluate-sli', { method: 'POST', body }),
+  evaluateBurnRate: (token, body) =>
+    authed(token, '/api/slo/evaluate-burn-rate', { method: 'POST', body }),
+  errorBudget: (token, body) =>
+    authed(token, '/api/slo/error-budget', { method: 'POST', body }),
+  detectAnomaly: (token, body) =>
+    authed(token, '/api/slo/detect-anomaly', { method: 'POST', body }),
+  updateSloConfig: (token, body) =>
+    authed(token, '/api/slo/update-config', { method: 'POST', body }),
+  listSloEvaluations: (token, runId) =>
+    authed(token, `/api/slo/evaluations?runId=${encodeURIComponent(runId)}`),
+
+  retrieveEvidence: (token, runId, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.kind) q.set('kind', params.kind);
+    if (params.serviceId) q.set('serviceId', params.serviceId);
+    if (params.includeObservations === false) q.set('includeObservations', 'false');
+    const qs = q.toString();
+    return authed(
+      token,
+      `/api/telemetry/runs/${encodeURIComponent(runId)}/evidence${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  collectObservations: (token, body) =>
+    authed(token, '/api/telemetry/collect', { method: 'POST', body }),
+
+  replayFixture: (token, body) =>
+    authed(token, '/api/telemetry/replay', { method: 'POST', body }),
+};

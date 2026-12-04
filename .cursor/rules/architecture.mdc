@@ -1,0 +1,141 @@
+---
+description: CHA-BAGAN OPS AI hexagonal architecture, stack, patterns, and dependency-boundary enforcement
+alwaysApply: true
+---
+
+# CHA-BAGAN OPS AI — Architecture Rules
+
+Senior-architect constraints for every change. Prefer preserving working code. Do not invent evidence, hard-code scenario outcomes, or claim unexecuted tests passed.
+
+## Product Scope
+
+- Implement **R1–R6** and baseline scenarios **A–H** (AI Builders Hackathon 2026).
+- Keep architecture extensible for **R7–R17**; never claim those are implemented.
+- AI investigates and proposes. Deterministic backend rules compute, validate, authorize, and verify. Humans retain control.
+- No direct browser writes to operational DB tables. Never expose secrets.
+
+## Mandatory Stack
+
+| Layer | Technology |
+|-------|------------|
+| Frontend | React + Vite + Tailwind CSS |
+| Backend | Node.js + Express.js |
+| Language | JavaScript **ES Modules** only |
+| Data / Auth | Supabase PostgreSQL + Supabase Auth |
+| DB access | `pg` driver |
+| Validation | Zod (at adapter / composition edges only) |
+| Observability | OpenTelemetry; Prometheus, Loki, Tempo |
+| LLM | Provider-independent integration behind ports |
+| Tests | Vitest + Supertest |
+
+## Strict File Rules
+
+- Application source, tests, and JS config: **`.js` only**.
+- **Never** create `.ts`, `.tsx`, or `.jsx`.
+- Configure and test Vite JSX transform for `.js`.
+- Keep `frontend/` and `backend/` in separate directories.
+- SQL, CSS, HTML, JSON, YAML, Markdown allowed for their purposes.
+
+## Target Layout
+
+```text
+frontend/                 # React + Vite (no backend imports)
+backend/
+  src/
+    domain/               # entities, VOs, engines, policies, events, errors
+    application/          # use cases, workflows, input/output ports
+    interfaces/           # driving adapters: http/, workers/
+    infrastructure/       # driven adapters: database, telemetry, reasoning, …
+    bootstrap/            # composition root (container.js) only
+    config/
+  tests/
+    architecture/         # dependency-boundary enforcement
+    unit/ integration/ contracts/ scenarios/
+```
+
+Folder mapping: `interfaces/` = driving adapters; `infrastructure/` = driven adapters; `bootstrap/` = composition root.
+
+## Hexagonal Boundaries (non-negotiable)
+
+### Domain
+
+- Entities, value objects, pure business engines, policies, domain events, domain errors.
+- **Must not** import Express, Supabase, `pg`, Zod, LLM SDKs, OTel/Prometheus SDKs, HTTP clients, Git libs, or any adapter.
+- Business calculations must be independently unit-testable with no I/O.
+
+### Application
+
+- Use cases, workflow orchestration, input ports, output-port contracts (JSDoc).
+- Depends only on domain + abstract contracts.
+- **Must not** import infrastructure, Express, or concrete adapters.
+
+### Driving adapters
+
+- Express routes/controllers/middleware and worker entry points.
+- Validate external input (Zod here), invoke use cases only.
+- **No** business rules; **no** direct repository / `pg` access.
+
+### Driven adapters
+
+- Implement DB, telemetry, reasoning/LLM, remediation, audit, notification, clock, change-event ports.
+- Translate external data into normalized contracts (Anti-Corruption Layer).
+- **Must not** own business decisions.
+
+### Composition root
+
+- **Only** place that constructs concrete adapters and injects them into use cases.
+- Adapter selection via configuration/env — never scattered `new` in controllers.
+
+## Mandatory Design Patterns
+
+| Pattern | Where / purpose |
+|---------|-----------------|
+| Pipes and Filters | Incident investigation pipeline stages |
+| Strategy + Specification | Exclusions, budgeting, recovery policies |
+| Chain of Responsibility | Safety guards before remediation |
+| State | Incident lifecycle transitions |
+| Command | Remediation actions |
+| Saga-compatible contracts | Action + compensation pairs |
+| Transactional Outbox | Durable external dispatch |
+| Domain Events | Lifecycle / state changes |
+| Anti-Corruption Layer | Telemetry + LLM output normalization |
+| Circuit Breaker, Bulkhead, Retry Budget | External integrations |
+
+## Event / Projection Boundaries (future ES/CQRS)
+
+- Emit domain events and keep projection/read-model **ports** ready for later Event Sourcing and CQRS.
+- Audit / outbox logs are **not** complete Event Sourcing — never describe them as such.
+
+## Architecture Enforcement Strategy
+
+### Import allowlists (enforce in tests)
+
+1. **Domain** may import only relative modules under `backend/src/domain/**`. Fail on any `express`, `@supabase`, `pg`, `zod`, `@opentelemetry`, `prom-client`, LLM SDK, `node:http`, `fetch` wrappers, or paths containing `/interfaces/`, `/infrastructure/`, `/bootstrap/`.
+2. **Application** may import `domain/**` and `application/**` only. Fail on `/interfaces/`, `/infrastructure/`, `/bootstrap/`, Express, `pg`, Supabase client usage.
+3. **Driving adapters (`interfaces/`)** may import `application` ports/use-case facades and shared validation helpers — not `domain` engines for ad-hoc rules, not driven repos directly, not `pg`.
+4. **Driven adapters (`infrastructure/`)** implement ports; may use infra SDKs; must not import `interfaces/` or use-case orchestration graphs.
+5. **Frontend** must not import anything under `backend/`.
+6. **No cycles** across `domain → application → interfaces|infrastructure → bootstrap` (bootstrap may depend on all; nothing may depend upward into bootstrap except the process entrypoint).
+
+### Automated tests (required; implement with Vitest)
+
+Place under `backend/tests/architecture/`:
+
+- `domain-isolation.test.js` — scan `domain/**/*.js` imports; fail forbidden packages/paths.
+- `application-isolation.test.js` — scan `application/**/*.js`; fail infra/adapter imports.
+- `controller-use-case.test.js` — driving controllers must call use-case modules/ports; fail direct repository/`pg` usage.
+- `frontend-backend-boundary.test.js` — frontend source must not resolve `backend/` paths.
+- `layer-cycles.test.js` — static import graph must not cycle across layer roots.
+
+Implementation approach: parse `import`/`export from` with a small AST or regex scanner over ESM; maintain an allow/deny package list in one shared helper. CI and local `npm test` must run these suites; a failing boundary test blocks merge.
+
+### Reporting after every implementation phase
+
+Always report: files created/modified; features implemented; architecture compliance; tests executed and **actual** results; remaining blockers/limitations. Never claim tests passed without running them.
+
+## Coding Guardrails
+
+- Prefer small, focused modules; match existing style once code exists.
+- Port contracts: JSDoc `@typedef` / `@callback` on application output ports.
+- Secrets only via env / secret manager; never commit or log them.
+- Do not modify unrelated code. Do not invent product behavior outside the current phase.
