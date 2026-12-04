@@ -30,5 +30,19 @@ Compact JSON shape:
 
 Timestamps are reconstructed as `windowStart + offset_ms` and stored in UTC.
 
-**Status:** Official fixture files are **not present** in this repository yet.
-The replay engine reports missing paths and does not invent scenario outcomes.
+## Theme map (conditions in fixture evidence — not hard-coded decisions)
+
+| Code | Theme | Primary evidence artifacts |
+|------|-------|----------------------------|
+| A | Connection pool collapsed | `requests`, `logs`, `changes` (`max_connections`), `metrics` |
+| B | Canary failing | `requests` + `requests.corrected` (canary vs stable flags) |
+| C | Mesh shedding | `requests` (`mesh_rejected`), `logs` (rate_limit_shedding) |
+| D | Retry amplification | `requests` (shared `request_key`, rising `attempt_number`) |
+| E | One pod crashed | `requests` (`pod` column), `logs` |
+| F | Recent human change | `requests`, `changes` (`principalType: HUMAN`) |
+| G | Competing controllers | `requests`, `changes` (`controllerOwned` / GitOps owner) |
+| H | Remediation failed | `requests` (persistent ERROR outcomes for post-action verify) |
+
+**Status:** Synthetic official fixtures for A–H are present under `fixtures/official/`. They encode **conditions** for engines to evaluate. Scenario tests must assert on computed evidence fields, never on the scenario letter alone.
+
+Replay missing codes still returns `FIXTURE_MISSING` without inventing outcomes.

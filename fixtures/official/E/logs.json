@@ -1,0 +1,22 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "E",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "level",
+    "message",
+    "response_flags"
+  ],
+  "rows": [
+    [
+      0,
+      "payments-api",
+      "error",
+      "pod payments-api-7f9c isolated crash loop",
+      "[\"pod\",\"isolated\"]"
+    ]
+  ]
+}

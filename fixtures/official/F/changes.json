@@ -1,0 +1,20 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "F",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "changes": [
+    {
+      "changeId": "chg-f-human-1",
+      "principalType": "HUMAN",
+      "author": "alice",
+      "committedAt": "2026-01-01T00:00:30.000Z",
+      "objectId": "deploy-payments",
+      "fieldPath": "spec.template.spec.containers[0].image",
+      "before": "payments:1.2.0",
+      "after": "payments:1.2.1",
+      "summary": "Manual image bump by human operator",
+      "isEmergency": false
+    }
+  ]
+}

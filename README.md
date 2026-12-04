@@ -1,15 +1,24 @@
 # CHA-BAGAN OPS AI
 
-Evidence-based agentic incident investigation and remediation platform (AI Builders Hackathon 2026).
+Evidence-based agentic incident investigation and **controller-safe** remediation for the AI Builders Hackathon 2026.
+
+**Scope of this MVP:** Requirements **R1–R6** and baseline scenarios **A–H**.  
+**Not in this MVP:** **R7–R17** (architecture is extensible only — do not treat them as implemented).
+
+AI investigates and proposes. Deterministic domain engines compute SLOs, validate attribution, assess blast radius, and run safety guards. Humans approve, execute, verify, and close.
 
 ## Stack
 
-- Frontend: React + Vite + Tailwind CSS (JSX in `.js` files)
-- Backend: Node.js + Express.js (ES Modules)
-- Data: Supabase PostgreSQL + Auth (`pg` driver)
-- Validation: Zod (adapter / config edges)
-- Tests: Vitest + Supertest
-- Observability targets: OpenTelemetry, Prometheus, Loki, Tempo
+| Layer | Technology |
+|-------|------------|
+| Frontend | React + Vite + Tailwind (JSX in `.js` only) |
+| Backend | Node.js + Express (ES Modules) |
+| Data / Auth | Supabase PostgreSQL + Supabase Auth |
+| DB access | `pg` (backend only — never from the browser) |
+| Validation | Zod at config + LLM ACL edges |
+| Observability | OpenTelemetry SDK; Prometheus / Loki / Tempo adapters |
+| LLM | Provider-independent port (Groq optional; deterministic fallback) |
+| Tests | Vitest + Supertest |
 
 ## Quick start
 
@@ -17,30 +26,73 @@ Evidence-based agentic incident investigation and remediation platform (AI Build
 npm install
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
+# Fill SUPABASE_URL, publishable key, DATABASE_URL (pooler recommended)
 
+cd backend && npm run db:migrate
 npm run dev:backend
 npm run dev:frontend
 ```
 
-- Frontend: http://localhost:5173
-- Backend health: http://localhost:3001/api/health/live
+- Frontend: http://localhost:5173  
+- Backend: http://localhost:3001  
+- Health: `GET /api/health/live` · `GET /api/health/ready`
 
-## Scripts
+### Demo authentication
 
-| Script | Purpose |
-|--------|---------|
-| `npm run dev:backend` / `dev:frontend` | Local development |
-| `npm start` | Production backend startup |
-| `npm run build` | Build frontend (+ backend no-op) |
-| `npm run lint` | Lint both packages |
-| `npm test` | Run all package tests |
-| `npm run test:architecture` | Dependency-boundary tests |
+1. Create a user in Supabase Auth (or Sign up on `/login`).
+2. First login auto-provisions `ops.operator_profiles` with `DEFAULT_OPERATOR_ROLE` (**SRE** by default — not ADMIN).
+3. Promote to ADMIN only via DB / privileged ops when needed.
+4. For Postman: Supabase `POST /auth/v1/token?grant_type=password`, then `Authorization: Bearer <access_token>` on `/api/*`.
 
-Optional dependencies: `docker compose up -d` for Postgres and observability sidecars.
+### Fixture loading & scenarios
 
-## Architecture
+```bash
+# Official A–H fixtures live under fixtures/official/
+curl -X POST http://localhost:3001/api/telemetry/replay \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"scenarioCode":"A","serviceId":"payments-api"}'
+```
 
-See `.cursor/rules/architecture.mdc` and `docs/architecture-overview.md`.
-Database/Auth setup and role matrix: `docs/database-and-auth.md`.
+Scenario demonstrations and results: `docs/scenario-testing.md`, `docs/test-results.md`.
 
-R1–R6 investigation engines are not fully implemented yet; this phase adds Postgres/`ops` repositories, Supabase Auth, and authenticated directory reads.
+### Observability
+
+- Set `OTEL_EXPORTER_OTLP_ENDPOINT` (default `http://127.0.0.1:4318`) or `OTEL_SDK_DISABLED=true`.
+- `TELEMETRY_MODE=fixture|live` switches Prometheus/Loki/Tempo vs fixture adapters in the composition root.
+
+### Tests
+
+```bash
+cd backend && npm test
+cd backend && npm run test:architecture
+cd frontend && npm test
+```
+
+Latest aggregate (post-audit fixes): backend **168 passed** / 8 skipped; frontend **12 passed**. Architecture suite **6/6**.
+
+## Documentation map
+
+| Doc | Contents |
+|-----|----------|
+| `docs/architecture.md` | Hexagonal layout, C4, patterns |
+| `docs/database.md` | Schema, RLS, migrations |
+| `docs/api.md` | HTTP API reference |
+| `docs/requirement-traceability.md` | R1–R6 matrix |
+| `docs/scenario-testing.md` | A–H testing guide |
+| `docs/final-audit.md` | Independent readiness assessment |
+| `docs/adr/` | Architecture Decision Records |
+| `docs/test-results.md` | Recorded scenario/control results |
+
+## Known limitations
+
+- Remediation cluster writes are **simulated** (no live Kubernetes mutate).
+- HTTP body Zod validation is incomplete (env + LLM ACL covered; remediation safety context hardened server-side).
+- Live Prometheus/Loki/Tempo require reachable URLs; CI uses fixtures.
+- No Playwright/Cypress frontend e2e.
+- Saga compensation, Event Sourcing, and CQRS projections are **stubs / future** — not completed product features.
+- R7–R17 are **out of scope** for this MVP.
+
+## License
+
+Hackathon project — see repository policy.

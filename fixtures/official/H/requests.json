@@ -1,0 +1,33 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "H",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "theme": "remediation_failed",
+  "conditions": {
+    "persistentFailures": true
+  },
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "route",
+    "outcome",
+    "status_code",
+    "attempt_number",
+    "is_canary",
+    "mesh_rejected",
+    "on_edge_path",
+    "latency_ms",
+    "trace_id",
+    "span_id",
+    "request_key",
+    "observation_key"
+  ],
+  "rows": [
+    [0, "payments-api", "/pay", "ERROR", 500, 1, false, false, true, 100, "th1", "sh1", "h-1", "h-obs-1"],
+    [1000, "payments-api", "/pay", "ERROR", 500, 1, false, false, true, 110, "th2", "sh2", "h-2", "h-obs-2"],
+    [2000, "payments-api", "/pay", "ERROR", 500, 1, false, false, true, 120, "th3", "sh3", "h-3", "h-obs-3"],
+    [3000, "payments-api", "/pay", "ERROR", 500, 1, false, false, true, 130, "th4", "sh4", "h-4", "h-obs-4"],
+    [4000, "payments-api", "/pay", "ERROR", 500, 1, false, false, true, 140, "th5", "sh5", "h-5", "h-obs-5"]
+  ]
+}

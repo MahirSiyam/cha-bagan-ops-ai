@@ -285,7 +285,8 @@ export function createContainer(envSource = process.env) {
     authGateway,
     operators,
     autoProvisionOperators: env.AUTO_PROVISION_OPERATORS !== false,
-    defaultOperatorRole: 'ADMIN',
+    // Least privilege for first login — promote via MANAGE_OPERATORS / DB, never default ADMIN.
+    defaultOperatorRole: env.DEFAULT_OPERATOR_ROLE ?? 'SRE',
   });
 
   const listServices = createListServices({
@@ -429,7 +430,7 @@ export function createContainer(envSource = process.env) {
     safetyPolicies: ports.safetyPolicies,
     outbox: ports.outbox,
     remediationPort: ports.remediationPort,
-    unitOfWork: null, // simulated MVP applies via shared in-memory stores; PG uses explicit UoW when enabled
+    unitOfWork: ports.unitOfWork ?? null,
     changeEvent: ports.changeEvent,
     blastRadius: ports.blastRadius,
     audit: ports.audit,

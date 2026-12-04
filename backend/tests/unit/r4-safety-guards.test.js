@@ -146,7 +146,7 @@ describe('conservative aggregation', () => {
   });
 });
 
-describe('scenario F — GitOps controller conflict', () => {
+describe('scenario G theme — GitOps controller conflict (evidence-driven)', () => {
   it('combined chain REFUSE even when other guards would ALLOW/HOLD', () => {
     const chain = createSafetyChain();
     const result = chain.evaluate({
@@ -179,7 +179,7 @@ describe('scenario F — GitOps controller conflict', () => {
   });
 });
 
-describe('scenario G — recent human / emergency change', () => {
+describe('scenario F theme — recent human / emergency change (evidence-driven)', () => {
   it('recent human change forces HOLD (human approval)', () => {
     const chain = createSafetyChain();
     const result = chain.evaluate({

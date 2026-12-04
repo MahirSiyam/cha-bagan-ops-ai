@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   LineChart,
@@ -19,6 +20,61 @@ import { useOperator } from '../../hooks/useOperator.js';
 import { opsApi } from '../../services/ops-api.js';
 import { formatPercent } from '../../lib/status.js';
 
+const SCENARIOS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+const DEFAULT_EXCLUSIONS = [
+  'ACTIVE_CANARY',
+  'MESH_LOCAL_REJECTION',
+  'DUPLICATE_RETRY',
+  'OFF_EDGE_PATH',
+];
+
+/**
+ * Normalize API / DB observation rows for SLO engines.
+ * @param {any} row
+ * @param {string} fallbackServiceId
+ */
+function toEngineObservation(row, fallbackServiceId) {
+  return {
+    observationKey: String(row.observationKey ?? row.observation_key ?? crypto.randomUUID()),
+    requestKey: row.requestKey ?? row.request_key ?? null,
+    serviceId: String(row.serviceId ?? row.service_id ?? fallbackServiceId),
+    route: String(row.route ?? '/'),
+    outcome: String(row.outcome ?? 'UNKNOWN').toUpperCase(),
+    statusCode: row.statusCode ?? row.status_code ?? null,
+    attemptNumber: Number(row.attemptNumber ?? row.attempt_number ?? 1),
+    isCanary: Boolean(row.isCanary ?? row.is_canary),
+    meshRejected: Boolean(row.meshRejected ?? row.mesh_rejected),
+    onEdgePath: row.onEdgePath ?? row.on_edge_path ?? true,
+    observedAt: String(row.observedAt ?? row.observed_at ?? new Date().toISOString()),
+    latencyMs: row.latencyMs ?? row.latency_ms ?? null,
+    pod: row.pod ?? row.raw?.pod,
+  };
+}
+
+/**
+ * @param {any[]} observations
+ */
+function windowFromObservations(observations) {
+  const times = observations
+    .map((o) => Date.parse(o.observedAt))
+    .filter((t) => !Number.isNaN(t))
+    .sort((a, b) => a - b);
+  if (times.length === 0) {
+    const now = Date.now();
+    return {
+      windowStart: new Date(now - 3600_000).toISOString(),
+      windowEnd: new Date(now).toISOString(),
+      spanSeconds: 3600,
+    };
+  }
+  return {
+    windowStart: new Date(times[0]).toISOString(),
+    windowEnd: new Date(times[times.length - 1]).toISOString(),
+    spanSeconds: Math.max(1, (times[times.length - 1] - times[0]) / 1000),
+  };
+}
+
 export function SloPage() {
   return (
     <RequireAuth>
@@ -30,17 +86,194 @@ export function SloPage() {
 function SloBody() {
   const { token, can } = useOperator();
   const qc = useQueryClient();
+
   const [serviceId, setServiceId] = useState('payments-api');
   const [objective, setObjective] = useState('0.999');
+  const [scenarioCode, setScenarioCode] = useState('B');
+  const [runId, setRunId] = useState('');
+  const [error, setError] = useState(/** @type {string|null} */ (null));
+
   const [lastEval, setLastEval] = useState(/** @type {any} */ (null));
   const [lastBurn, setLastBurn] = useState(/** @type {any} */ (null));
   const [lastBudget, setLastBudget] = useState(/** @type {any} */ (null));
-  const [error, setError] = useState(/** @type {string|null} */ (null));
+
+  const servicesQuery = useQuery({
+    queryKey: ['directory', 'services', token],
+    enabled: Boolean(token),
+    queryFn: () => opsApi.services(token),
+  });
 
   const configsQuery = useQuery({
     queryKey: ['directory', 'slo', token, serviceId],
-    enabled: Boolean(token),
+    enabled: Boolean(token) && Boolean(serviceId),
     queryFn: () => opsApi.sloConfigs(token, serviceId),
+  });
+
+  const evidenceQuery = useQuery({
+    queryKey: ['telemetry', 'evidence', runId, serviceId, token],
+    enabled: Boolean(token) && Boolean(runId),
+    queryFn: () =>
+      opsApi.retrieveEvidence(token, runId, {
+        serviceId: serviceId || undefined,
+        includeObservations: true,
+      }),
+  });
+
+  const evaluationsQuery = useQuery({
+    queryKey: ['slo', 'evaluations', runId, token],
+    enabled: Boolean(token) && Boolean(runId) && Boolean(lastEval),
+    queryFn: () => opsApi.listSloEvaluations(token, runId),
+    retry: false,
+  });
+
+  // Sync objective from directory SLO config when service/config loads.
+  useEffect(() => {
+    const cfg = configsQuery.data?.configs?.[0];
+    if (cfg?.objective != null) {
+      setObjective(String(cfg.objective));
+    }
+  }, [configsQuery.data]);
+
+  const activeConfig = configsQuery.data?.configs?.[0] ?? null;
+  const exclusionRules = Array.isArray(activeConfig?.exclusionRules)
+    ? activeConfig.exclusionRules
+    : DEFAULT_EXCLUSIONS;
+
+  const apiObservations = useMemo(() => {
+    const rows = evidenceQuery.data?.observations ?? [];
+    return rows
+      .map((row) => toEngineObservation(row, serviceId))
+      .filter((o) => o.serviceId === serviceId || !serviceId);
+  }, [evidenceQuery.data, serviceId]);
+
+  const windowMeta = useMemo(
+    () => windowFromObservations(apiObservations),
+    [apiObservations],
+  );
+
+  const burnChart = useMemo(() => {
+    const tiers =
+      lastBurn?.result?.tiers ?? lastBurn?.tiers ?? lastBurn?.evaluation?.tiers ?? [];
+    if (!Array.isArray(tiers) || tiers.length === 0) return [];
+    return tiers.map((t, idx) => ({
+      name: t.tier != null ? `T${t.tier}` : `W${idx + 1}`,
+      burn: Number(t.longWindow?.burnRate ?? t.burnRate ?? t.value ?? 0),
+      threshold: Number(t.threshold ?? 0),
+    }));
+  }, [lastBurn]);
+
+  const replayMutation = useMutation({
+    mutationFn: () =>
+      opsApi.replayFixture(token, {
+        scenarioCode,
+        serviceId: serviceId || undefined,
+      }),
+    onSuccess: async (data) => {
+      const nextRunId = String(data.runId ?? '');
+      setRunId(nextRunId);
+      setLastEval(null);
+      setLastBurn(null);
+      setLastBudget(null);
+      setError(null);
+      await qc.invalidateQueries({ queryKey: ['telemetry', 'evidence'] });
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : 'Replay failed');
+    },
+  });
+
+  const evaluateSliMutation = useMutation({
+    mutationFn: async () => {
+      if (apiObservations.length === 0) {
+        throw new Error(
+          'No observations from API. Replay a scenario (or paste a run ID) first.',
+        );
+      }
+      return opsApi.evaluateSli(token, {
+        runId: runId || crypto.randomUUID(),
+        sloConfigId: activeConfig?.id ?? crypto.randomUUID(),
+        serviceId,
+        windowStart: windowMeta.windowStart,
+        windowEnd: windowMeta.windowEnd,
+        objective: Number(objective),
+        exclusionRules,
+        observations: apiObservations,
+        persist: Boolean(runId),
+      });
+    },
+    onSuccess: (data) => {
+      setLastEval(data);
+      setLastBurn(null);
+      setLastBudget(null);
+      setError(null);
+      if (runId) {
+        void qc.invalidateQueries({ queryKey: ['slo', 'evaluations', runId] });
+      }
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : 'SLI evaluation failed');
+    },
+  });
+
+  const evaluateBurnMutation = useMutation({
+    mutationFn: async () => {
+      if (apiObservations.length === 0) {
+        throw new Error('No observations from API. Replay a scenario first.');
+      }
+      return opsApi.evaluateBurnRate(token, {
+        runId: runId || crypto.randomUUID(),
+        sloConfigId: activeConfig?.id ?? crypto.randomUUID(),
+        serviceId,
+        evaluatedAt: windowMeta.windowEnd,
+        objective: Number(objective),
+        exclusionRules,
+        observations: apiObservations,
+        telemetrySpanSeconds: Math.ceil(windowMeta.spanSeconds),
+        assumptions: { simulateMissingHistory: true },
+        persist: Boolean(runId),
+      });
+    },
+    onSuccess: (data) => {
+      setLastBurn(data);
+      setError(null);
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : 'Burn-rate evaluation failed');
+    },
+  });
+
+  const evaluateBudgetMutation = useMutation({
+    mutationFn: async () => {
+      if (apiObservations.length === 0) {
+        throw new Error('No observations from API. Replay a scenario first.');
+      }
+      const windowDays = Number(activeConfig?.windowDays ?? 30);
+      return opsApi.errorBudget(token, {
+        runId: runId || crypto.randomUUID(),
+        sloConfigId: activeConfig?.id ?? crypto.randomUUID(),
+        serviceId,
+        windowStart: windowMeta.windowStart,
+        windowEnd: windowMeta.windowEnd,
+        objective: Number(objective),
+        windowDays,
+        exclusionRules,
+        observations: apiObservations,
+        telemetrySpanSeconds: windowDays * 24 * 3600,
+        assumptions: {
+          simulateMissingHistory: true,
+          simulation: true,
+          note: 'API demo: short fixture span evaluated against configured budget window',
+        },
+        persist: Boolean(runId),
+      });
+    },
+    onSuccess: (data) => {
+      setLastBudget(data);
+      setError(null);
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : 'Budget calculation failed');
+    },
   });
 
   const updateMutation = useMutation({
@@ -48,152 +281,233 @@ function SloBody() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['directory', 'slo'] }),
   });
 
-  const burnChart = useMemo(() => {
-    const tiers = lastBurn?.tiers ?? lastBurn?.evaluation?.tiers ?? [];
-    if (!Array.isArray(tiers) || tiers.length === 0) return [];
-    return tiers.map((t, idx) => ({
-      name: t.tier != null ? `T${t.tier}` : `W${idx + 1}`,
-      burn: Number(t.burnRate ?? t.value ?? 0),
-      threshold: Number(t.threshold ?? 0),
-    }));
-  }, [lastBurn]);
+  const serviceOptions = servicesQuery.data?.services ?? servicesQuery.data ?? [];
+  const serviceList = Array.isArray(serviceOptions)
+    ? serviceOptions
+    : serviceOptions?.items ?? [];
 
-  async function runSli() {
-    setError(null);
-    try {
-      const now = new Date();
-      const windowEnd = now.toISOString();
-      const windowStart = new Date(now.getTime() - 3600_000).toISOString();
-      const result = await opsApi.evaluateSli(token, {
-        runId: crypto.randomUUID(),
-        sloConfigId: configsQuery.data?.configs?.[0]?.id ?? crypto.randomUUID(),
-        serviceId,
-        windowStart,
-        windowEnd,
-        objective: Number(objective),
-        exclusionRules: [
-          'ACTIVE_CANARY',
-          'MESH_LOCAL_REJECTION',
-          'DUPLICATE_RETRY',
-          'OFF_EDGE_PATH',
-        ],
-        observations: [],
-        persist: false,
-      });
-      setLastEval(result);
-      if (result?.result?.coverage === 'NO_DATA' || result?.coverage === 'NO_DATA') {
-        setError(null);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'SLI evaluation failed');
-    }
-  }
+  const sliValue = lastEval?.result?.sli ?? lastEval?.sli ?? null;
+  const rawError = lastEval?.result?.rawErrorRate ?? null;
+  const coverage = lastEval?.result?.coverage ?? null;
+  const exclusions = lastEval?.result?.exclusions ?? null;
 
-  async function runBurn() {
-    setError(null);
-    try {
-      const result = await opsApi.evaluateBurnRate(token, {
-        runId: crypto.randomUUID(),
-        sloConfigId: configsQuery.data?.configs?.[0]?.id ?? crypto.randomUUID(),
-        serviceId,
-        objective: Number(objective),
-        persist: false,
-        ...(lastEval?.result ?? lastEval ?? {}),
-      });
-      setLastBurn(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Burn-rate evaluation failed');
-    }
-  }
-
-  async function runBudget() {
-    setError(null);
-    try {
-      const result = await opsApi.errorBudget(token, {
-        runId: crypto.randomUUID(),
-        sloConfigId: configsQuery.data?.configs?.[0]?.id ?? crypto.randomUUID(),
-        serviceId,
-        objective: Number(objective),
-        persist: false,
-      });
-      setLastBudget(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Budget calculation failed');
-    }
-  }
-
-  const sliValue =
-    lastEval?.result?.sli ?? lastEval?.sli ?? lastEval?.userVisibleSli ?? null;
-  const rawError =
-    lastEval?.result?.rawErrorRate ?? lastEval?.rawErrorRate ?? null;
-  const filteredError =
-    lastEval?.result?.filteredErrorRate ?? lastEval?.filteredErrorRate ?? null;
-  const coverage = lastEval?.result?.coverage ?? lastEval?.coverage ?? null;
+  const busy =
+    replayMutation.isPending ||
+    evaluateSliMutation.isPending ||
+    evaluateBurnMutation.isPending ||
+    evaluateBudgetMutation.isPending;
 
   return (
     <div>
       <PageHeader
         title="SLO & Error Budget"
-        description="SLI/SLO, burn rates, remaining budget, exclusions, and authorized configuration edits. Charts render only from API evaluation results."
+        description="Loads services, SLO configs, and telemetry observations from Express APIs. Evaluate SLI / burn / budget against that live data — engines never invent empty-window values."
       />
 
-      <Panel className="mb-4" title="Evaluation inputs">
-        <div className="grid gap-3 md:grid-cols-3">
+      <Panel className="mb-4" title="1. Source data from APIs">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <label className="text-sm">
-            <span className="ops-label">Service</span>
-            <input className="ops-input mt-1" value={serviceId} onChange={(e) => setServiceId(e.target.value)} />
+            <span className="ops-label">Service (directory)</span>
+            <select
+              className="ops-input mt-1"
+              value={serviceId}
+              onChange={(e) => {
+                setServiceId(e.target.value);
+                setLastEval(null);
+                setLastBurn(null);
+                setLastBudget(null);
+              }}
+            >
+              {serviceList.length === 0 ? (
+                <option value={serviceId}>{serviceId}</option>
+              ) : (
+                serviceList.map((s) => {
+                  const id = typeof s === 'string' ? s : s.id;
+                  const label = typeof s === 'string' ? s : s.name ?? s.id;
+                  return (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  );
+                })
+              )}
+            </select>
           </label>
+
           <label className="text-sm">
-            <span className="ops-label">Objective</span>
-            <input className="ops-input mt-1" value={objective} onChange={(e) => setObjective(e.target.value)} />
+            <span className="ops-label">Objective (from SLO config API)</span>
+            <input
+              className="ops-input mt-1"
+              value={objective}
+              onChange={(e) => setObjective(e.target.value)}
+            />
           </label>
-          <div className="flex flex-wrap items-end gap-2">
-            <button type="button" className="ops-btn-primary" onClick={runSli}>
-              Evaluate SLI
-            </button>
-            <button type="button" className="ops-btn" onClick={runBurn}>
-              Burn rate
-            </button>
-            <button type="button" className="ops-btn" onClick={runBudget}>
-              Error budget
-            </button>
-          </div>
+
+          <label className="text-sm">
+            <span className="ops-label">Fixture scenario</span>
+            <select
+              className="ops-input mt-1"
+              value={scenarioCode}
+              onChange={(e) => setScenarioCode(e.target.value)}
+            >
+              {SCENARIOS.map((code) => (
+                <option key={code} value={code}>
+                  Scenario {code}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm">
+            <span className="ops-label">Run ID (telemetry API)</span>
+            <input
+              className="ops-input mt-1 font-mono text-xs"
+              value={runId}
+              onChange={(e) => setRunId(e.target.value.trim())}
+              placeholder="UUID after replay"
+            />
+          </label>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="ops-btn-primary"
+            disabled={busy}
+            onClick={() => replayMutation.mutate()}
+          >
+            {replayMutation.isPending
+              ? 'Replaying…'
+              : `Replay ${scenarioCode} → load observations`}
+          </button>
+          <Link className="ops-btn" to="/simulation">
+            Simulation Lab
+          </Link>
+          {runId ? (
+            <Link className="ops-btn" to={`/evidence?runId=${encodeURIComponent(runId)}`}>
+              Open evidence
+            </Link>
+          ) : null}
+        </div>
+
+        <div className="mt-3 text-xs text-slate-600">
+          {servicesQuery.isLoading ? <p>Loading services…</p> : null}
+          {configsQuery.isLoading ? <p>Loading SLO configs…</p> : null}
+          {evidenceQuery.isFetching ? <p>Fetching observations for run…</p> : null}
+          <p>
+            Observations from API:{' '}
+            <span className="font-medium text-slate-900">{apiObservations.length}</span>
+            {runId ? (
+              <>
+                {' '}
+                · run <span className="font-mono">{runId.slice(0, 8)}…</span>
+              </>
+            ) : null}
+            {activeConfig ? (
+              <>
+                {' '}
+                · config v{activeConfig.version} · windowDays{' '}
+                {activeConfig.windowDays ?? 30}
+              </>
+            ) : (
+              ' · no directory SLO config (using defaults)'
+            )}
+          </p>
         </div>
       </Panel>
 
-      {error ? <div className="mb-4"><StatePanel variant="error" message={error} /></div> : null}
+      <Panel className="mb-4" title="2. Evaluate against API observations">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="ops-btn-primary"
+            disabled={busy || apiObservations.length === 0}
+            onClick={() => evaluateSliMutation.mutate()}
+          >
+            {evaluateSliMutation.isPending ? 'Evaluating…' : 'Evaluate SLI'}
+          </button>
+          <button
+            type="button"
+            className="ops-btn"
+            disabled={busy || apiObservations.length === 0}
+            onClick={() => evaluateBurnMutation.mutate()}
+          >
+            {evaluateBurnMutation.isPending ? 'Burn…' : 'Burn rate'}
+          </button>
+          <button
+            type="button"
+            className="ops-btn"
+            disabled={busy || apiObservations.length === 0}
+            onClick={() => evaluateBudgetMutation.mutate()}
+          >
+            {evaluateBudgetMutation.isPending ? 'Budget…' : 'Error budget'}
+          </button>
+        </div>
+        {apiObservations.length === 0 ? (
+          <p className="mt-2 text-sm text-amber-800">
+            No observations yet. Click Replay, or paste a run ID from Simulation Lab.
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-slate-500">
+            Window {windowMeta.windowStart} → {windowMeta.windowEnd} (
+            {Math.round(windowMeta.spanSeconds)}s span from stored telemetry).
+          </p>
+        )}
+      </Panel>
+
+      {error ? (
+        <div className="mb-4">
+          <StatePanel variant="error" message={error} />
+        </div>
+      ) : null}
+      {evidenceQuery.isError ? (
+        <div className="mb-4">
+          <StatePanel variant="degraded" message={evidenceQuery.error.message} />
+        </div>
+      ) : null}
       {coverage === 'NO_DATA' ? (
         <div className="mb-4">
           <StatePanel
             variant="insufficient"
-            message="No eligible observations for this window — values are not fabricated."
+            message="API returned observations but none were eligible after exclusions — values are not fabricated."
           />
         </div>
       ) : null}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <MetricTile label="SLI" value={sliValue == null ? '—' : formatPercent(sliValue)} />
-        <MetricTile label="Raw error rate" value={rawError == null ? '—' : formatPercent(rawError)} />
         <MetricTile
-          label="Filtered error rate"
-          value={filteredError == null ? '—' : formatPercent(filteredError)}
+          label="Raw error rate"
+          value={rawError == null ? '—' : formatPercent(rawError)}
+        />
+        <MetricTile
+          label="Eligible count"
+          value={
+            lastEval?.result?.eligibleCount != null
+              ? String(lastEval.result.eligibleCount)
+              : '—'
+          }
         />
         <MetricTile
           label="Remaining budget"
-          value={
-            lastBudget?.remainingFraction == null && lastBudget?.result?.remainingFraction == null
-              ? '—'
-              : formatPercent(
-                  lastBudget?.remainingFraction ?? lastBudget?.result?.remainingFraction,
-                )
-          }
+          value={lastBudget?.readable?.remainingBudgetPercent ?? '—'}
+        />
+        <MetricTile
+          label="Budget consumed"
+          value={lastBudget?.readable?.consumedOfBudgetPercent ?? '—'}
         />
       </div>
+      {lastBudget?.readable?.summary ? (
+        <p className="mb-4 text-sm text-slate-600">{lastBudget.readable.summary}</p>
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Multi-window burn-rate chart">
+        <Panel title="Burn-rate chart (from evaluate-burn-rate API)">
           {burnChart.length === 0 ? (
-            <StatePanel variant="empty" message="Run burn-rate evaluation to populate chart series." />
+            <StatePanel
+              variant="empty"
+              message="Run Burn rate after observations are loaded."
+            />
           ) : (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -203,22 +517,39 @@ function SloBody() {
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip />
                   <Legend />
-                  <Line type="monotone" dataKey="burn" name="Burn" stroke="#0f766e" strokeWidth={2} dot />
-                  <Line type="monotone" dataKey="threshold" name="Threshold" stroke="#ca8a04" strokeWidth={2} dot={false} />
+                  <Line
+                    type="monotone"
+                    dataKey="burn"
+                    name="Burn"
+                    stroke="#0f766e"
+                    strokeWidth={2}
+                    dot
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="threshold"
+                    name="Threshold"
+                    stroke="#ca8a04"
+                    strokeWidth={2}
+                    dot={false}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           )}
         </Panel>
 
-        <Panel title="Exclusion breakdown / counterfactual">
+        <Panel title="Exclusions (from evaluate-sli API)">
           <pre className="max-h-64 overflow-auto rounded bg-slate-50 p-3 text-xs">
             {JSON.stringify(
               {
-                exclusions: lastEval?.result?.exclusions ?? lastEval?.exclusions ?? null,
-                counterfactual: lastEval?.result?.counterfactual ?? lastEval?.counterfactual ?? null,
-                canary: lastEval?.result?.canary ?? null,
-                rateLimitShed: lastEval?.result?.rateLimitShedRate ?? null,
+                coverage,
+                observedCount: lastEval?.result?.observedCount ?? null,
+                eligibleCount: lastEval?.result?.eligibleCount ?? null,
+                exclusions,
+                canaryHealth: exclusions?.canaryHealth ?? null,
+                meshShed: exclusions?.meshShed ?? null,
+                counterfactuals: lastEval?.result?.counterfactuals ?? null,
               },
               null,
               2,
@@ -226,7 +557,7 @@ function SloBody() {
           </pre>
         </Panel>
 
-        <Panel title="Active SLO configuration" description="From directory API">
+        <Panel title="Active SLO configuration" description="GET /api/directory/slo-configs">
           {configsQuery.isLoading ? <StatePanel variant="loading" /> : null}
           {configsQuery.isError ? (
             <StatePanel variant="degraded" message={configsQuery.error.message} />
@@ -237,17 +568,22 @@ function SloBody() {
                   <p className="font-medium">
                     {cfg.serviceId} v{cfg.version}
                   </p>
-                  <p className="text-slate-600">Objective {cfg.objective}</p>
+                  <p className="text-slate-600">
+                    Objective {cfg.objective}
+                    {cfg.windowDays != null ? ` · ${cfg.windowDays}d window` : ''}
+                  </p>
                 </li>
               ))}
               {(configsQuery.data?.configs ?? []).length === 0 ? (
-                <p className="text-slate-500">No active configs returned.</p>
+                <p className="text-slate-500">
+                  No active configs — evaluations still run with the objective field above.
+                </p>
               ) : null}
             </ul>
           )}
         </Panel>
 
-        <Panel title="Edit SLO policy" description="Requires UPDATE_SLO_CONFIGURATION">
+        <Panel title="Edit SLO policy" description="POST /api/slo/update-config">
           <button
             type="button"
             className="ops-btn-primary"
@@ -265,8 +601,26 @@ function SloBody() {
             <p className="mt-2 text-sm text-red-700">{updateMutation.error.message}</p>
           ) : null}
           {updateMutation.isSuccess ? (
-            <p className="mt-2 text-sm text-teal-800">Configuration updated.</p>
+            <p className="mt-2 text-sm text-teal-800">Configuration updated via API.</p>
           ) : null}
+        </Panel>
+
+        <Panel
+          className="xl:col-span-2"
+          title="Persisted SLI evaluations"
+          description="GET /api/slo/evaluations?runId=… (after Evaluate with a real run)"
+        >
+          {!runId ? (
+            <StatePanel variant="empty" message="Replay a scenario to obtain a run ID." />
+          ) : evaluationsQuery.isLoading ? (
+            <StatePanel variant="loading" />
+          ) : evaluationsQuery.isError ? (
+            <StatePanel variant="degraded" message={evaluationsQuery.error.message} />
+          ) : (
+            <pre className="max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs">
+              {JSON.stringify(evaluationsQuery.data ?? { evaluations: [] }, null, 2)}
+            </pre>
+          )}
         </Panel>
       </div>
     </div>

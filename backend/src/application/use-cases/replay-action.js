@@ -7,6 +7,7 @@ import {
   DependencyUnavailableError,
   NotFoundError,
 } from '../../domain/errors/http-domain-error.js';
+import { assertPermission } from './authorize-permission.js';
 
 /**
  * ReplayAction — authorized legitimate replay of an already-applied execution.
@@ -27,9 +28,14 @@ export function createReplayAction(deps) {
    *   actionDigest: string,
    *   actorLabel: string,
    *   actorId?: string|null,
+   *   operatorRole?: import('../../domain/value-objects/operator-role.js').OperatorRole,
    * }} input
    */
   return async function replayAction(input) {
+    if (input.operatorRole) {
+      assertPermission(input.operatorRole, 'EXECUTE_REMEDIATION');
+    }
+
     if (!deps.incidents || !deps.executions) {
       throw new DependencyUnavailableError('Replay dependencies unavailable');
     }

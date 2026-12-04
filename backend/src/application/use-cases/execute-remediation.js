@@ -136,13 +136,14 @@ export function createExecuteRemediation(deps) {
       );
 
       // Re-evaluate all safety guards immediately before execution.
+      // evaluateActionSafety prefers change-event ports; optional input flags can only
+      // tighten (OR) ownership / emergency — HTTP adapters must not forward client bypasses.
       const safety = await evaluateSafety({
         actionId: action.id,
         operatorRole: input.operatorRole,
-        operatorAuthorized: true,
-        controllerOwned: Boolean(input.controllerOwned),
-        controllerName: input.controllerName ?? null,
-        recentChanges: input.recentChanges ?? [],
+        controllerOwned: input.controllerOwned,
+        controllerName: input.controllerName,
+        recentChanges: input.recentChanges,
         persist: input.persist !== false,
       });
 

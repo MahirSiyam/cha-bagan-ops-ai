@@ -1,0 +1,21 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "G",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "changes": [
+    {
+      "changeId": "chg-g-ctrl-1",
+      "principalType": "CONTROLLER",
+      "author": "flux-ledger",
+      "committedAt": "2026-01-01T00:00:10.000Z",
+      "objectId": "ledger-gitops",
+      "fieldPath": "spec.replicas",
+      "before": 3,
+      "after": 2,
+      "summary": "GitOps controller owns ledger replicas",
+      "gitOpsOwner": "flux-ledger",
+      "controllerOwned": true
+    }
+  ]
+}

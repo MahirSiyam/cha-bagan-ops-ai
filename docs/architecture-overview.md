@@ -1,19 +1,13 @@
-# Architecture overview
+# Architecture overview (pointer)
 
-CHA-BAGAN OPS AI is a modular monolith with hexagonal boundaries.
+This document is superseded by the full architecture write-up:
 
-| Path | Role |
-|------|------|
-| `backend/src/domain` | Pure domain model |
-| `backend/src/application` | Use cases + port contracts |
-| `backend/src/interfaces` | Driving adapters (HTTP, workers) |
-| `backend/src/infrastructure` | Driven adapters |
-| `backend/src/bootstrap` | Composition root (`container.js`) |
-| `frontend` | React + Vite UI (no backend imports) |
+→ **[`docs/architecture.md`](./architecture.md)** (C4, layers, patterns)
 
-Current capabilities: shell, health, DI, architecture enforcement, `ops` PostgreSQL
-repositories + UnitOfWork, Supabase Auth, authenticated directory reads, telemetry
-adapters (Prometheus/Loki/Tempo + fixtures), evidence normalization/ACL, fixture replay.
+Also see:
 
-R1 deterministic SLO engines are implemented (see `docs/r1-slo-evaluation.md`).
-R2–R6 attribution / remediation / LLM diagnosis remain deferred. See `docs/telemetry-and-evidence.md`.
+- [`docs/final-audit.md`](./final-audit.md) — independent readiness assessment  
+- [`docs/requirement-traceability.md`](./requirement-traceability.md) — R1–R6 matrix  
+- [`docs/adr/`](./adr/) — ADRs 0001–0005  
+
+**R1–R6** are implemented as an MVP. **R7–R17** are not implemented.

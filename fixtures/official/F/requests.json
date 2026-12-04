@@ -1,0 +1,76 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "F",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "theme": "recent_human_change",
+  "conditions": {
+    "principalType": "HUMAN"
+  },
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "route",
+    "outcome",
+    "status_code",
+    "attempt_number",
+    "is_canary",
+    "mesh_rejected",
+    "on_edge_path",
+    "latency_ms",
+    "trace_id",
+    "span_id",
+    "request_key",
+    "observation_key"
+  ],
+  "rows": [
+    [
+      0,
+      "payments-api",
+      "/pay",
+      "ERROR",
+      500,
+      1,
+      false,
+      false,
+      true,
+      100,
+      "tf1",
+      "sf1",
+      "f-1",
+      "f-obs-1"
+    ],
+    [
+      500,
+      "payments-api",
+      "/pay",
+      "ERROR",
+      500,
+      1,
+      false,
+      false,
+      true,
+      110,
+      "tf2",
+      "sf2",
+      "f-2",
+      "f-obs-2"
+    ],
+    [
+      1000,
+      "payments-api",
+      "/pay",
+      "SUCCESS",
+      200,
+      1,
+      false,
+      false,
+      true,
+      20,
+      "tf3",
+      "sf3",
+      "f-3",
+      "f-obs-3"
+    ]
+  ]
+}

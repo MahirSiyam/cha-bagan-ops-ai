@@ -1,0 +1,36 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "A",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "level",
+    "message",
+    "response_flags"
+  ],
+  "rows": [
+    [
+      1000,
+      "payments-api",
+      "error",
+      "connection pool overflow upstream unavailable",
+      "[\"pool\",\"upstream\"]"
+    ],
+    [
+      2000,
+      "payments-api",
+      "error",
+      "maxConnections circuit breaker open",
+      "[\"maxConnections\"]"
+    ],
+    [
+      3000,
+      "payments-api",
+      "error",
+      "connection pool overflow",
+      "[\"pool\"]"
+    ]
+  ]
+}

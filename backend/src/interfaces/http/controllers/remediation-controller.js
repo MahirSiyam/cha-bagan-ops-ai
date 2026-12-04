@@ -12,15 +12,11 @@ export function createRemediationController(deps) {
     async evaluateSafety(req, res) {
       const body = req.body ?? {};
       const { operatorRole } = operatorContextFromRequest(req);
+      // Safety context (changes / controller ownership) is resolved server-side
+      // inside the use case. Do not accept client authority flags.
       const result = await deps.evaluateActionSafety({
         actionId: String(body.actionId ?? ''),
         operatorRole,
-        operatorAuthorized: body.operatorAuthorized,
-        controllerOwned: body.controllerOwned,
-        controllerName: body.controllerName,
-        isEmergency: body.isEmergency,
-        emergencyRecordId: body.emergencyRecordId,
-        recentChanges: body.recentChanges,
         withinSyncWindow: body.withinSyncWindow,
         autonomyLevel: body.autonomyLevel,
         persist: body.persist,
@@ -94,9 +90,6 @@ export function createRemediationController(deps) {
         actionId: String(body.actionId ?? ''),
         idempotencyKey: String(body.idempotencyKey ?? ''),
         expectedDigest: String(body.expectedDigest ?? ''),
-        controllerOwned: body.controllerOwned,
-        controllerName: body.controllerName,
-        recentChanges: body.recentChanges,
         dryRun: body.dryRun,
         expectedBefore: body.expectedBefore,
         expectedVersion: body.expectedVersion,
@@ -118,6 +111,7 @@ export function createRemediationController(deps) {
         actionDigest: String(body.actionDigest ?? ''),
         actorLabel: operatorRole,
         actorId: operatorId,
+        operatorRole,
       });
       res.status(200).json(result);
     },

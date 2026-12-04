@@ -5,6 +5,7 @@ import {
   toPersistenceSafetyDecision,
 } from '../../domain/value-objects/safety-decision.js';
 import { approvalMatchesDigest } from '../../domain/entities/remediation-action.js';
+import { roleHasPermission } from '../../domain/policies/role-permissions.js';
 import {
   DependencyUnavailableError,
   NotFoundError,
@@ -59,19 +60,61 @@ export function createEvaluateActionSafety(deps) {
       throw new DependencyUnavailableError('No active safety policy');
     }
 
-    /** @type {Array<object>} */
-    let recentChanges = input.recentChanges ?? [];
-    if (!recentChanges.length && deps.changeEvent) {
+    /**
+     * Prefer server-side change events. Client-supplied recentChanges must never
+     * suppress human/controller evidence (approval-bypass hardening).
+     * @type {Array<object>}
+     */
+    let recentChanges = [];
+    if (deps.changeEvent) {
       try {
         recentChanges = await deps.changeEvent.listChanges({
           service: action.target,
-          from: new Date(Date.now() - policy.recentHumanMinutes * 60_000).toISOString(),
+          from: new Date(
+            Date.parse(deps.clock.nowIso()) - policy.recentHumanMinutes * 60_000,
+          ).toISOString(),
           to: deps.clock.nowIso(),
         });
       } catch {
         recentChanges = [];
       }
     }
+    if (recentChanges.length === 0 && Array.isArray(input.recentChanges)) {
+      // Fallback only when change-event port has no data (fixture/demo).
+      recentChanges = input.recentChanges;
+    }
+
+    const derivedControllerOwned = recentChanges.some(
+      (change) =>
+        Boolean(change?.controllerOwned) ||
+        Boolean(change?.gitOpsOwner) ||
+        Boolean(change?.metadata?.controllerOwned) ||
+        Boolean(change?.metadata?.gitOpsOwner),
+    );
+    const derivedControllerName =
+      input.controllerName ??
+      recentChanges.find((c) => c?.gitOpsOwner || c?.metadata?.gitOpsOwner)
+        ?.gitOpsOwner ??
+      recentChanges.find((c) => c?.metadata?.gitOpsOwner)?.metadata?.gitOpsOwner ??
+      recentChanges.find((c) => c?.author)?.author ??
+      null;
+
+    const derivedEmergency = recentChanges.some(
+      (change) =>
+        Boolean(change?.isEmergency) || Boolean(change?.metadata?.isEmergency),
+    );
+    const derivedEmergencyId =
+      input.emergencyRecordId ??
+      recentChanges.find((c) => c?.emergencyRecordId)?.emergencyRecordId ??
+      recentChanges.find((c) => c?.metadata?.emergencyRecordId)?.metadata
+        ?.emergencyRecordId ??
+      null;
+
+    const operatorAuthorized =
+      input.operatorRole != null
+        ? roleHasPermission(input.operatorRole, 'EXECUTE_REMEDIATION') ||
+          roleHasPermission(input.operatorRole, 'APPROVE_PLAN')
+        : Boolean(input.operatorAuthorized);
 
     /** @type {object|null} */
     let blastAssessment = action.blastRadius ?? null;
@@ -132,12 +175,13 @@ export function createEvaluateActionSafety(deps) {
       },
       nowIso: deps.clock.nowIso(),
       recentChanges,
-      controllerOwned: Boolean(input.controllerOwned),
-      controllerName: input.controllerName ?? null,
-      isEmergency: Boolean(input.isEmergency),
-      emergencyRecordId: input.emergencyRecordId ?? null,
+      // Client may assert ownership (stricter) but cannot clear server-derived ownership.
+      controllerOwned: Boolean(input.controllerOwned) || derivedControllerOwned,
+      controllerName: derivedControllerName,
+      isEmergency: Boolean(input.isEmergency) || derivedEmergency,
+      emergencyRecordId: derivedEmergencyId,
       operatorRole: input.operatorRole ?? null,
-      operatorAuthorized: Boolean(input.operatorAuthorized),
+      operatorAuthorized,
       blastAssessment,
       withinSyncWindow: input.withinSyncWindow,
       autonomyLevel: input.autonomyLevel ?? null,

@@ -1,0 +1,26 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "A",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "metric_name",
+    "value"
+  ],
+  "rows": [
+    [
+      0,
+      "payments-api",
+      "upstream_cx_overflow",
+      0
+    ],
+    [
+      5000,
+      "payments-api",
+      "upstream_cx_overflow",
+      42
+    ]
+  ]
+}

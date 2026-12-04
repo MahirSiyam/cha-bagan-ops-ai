@@ -1,0 +1,29 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "C",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "level",
+    "message",
+    "response_flags"
+  ],
+  "rows": [
+    [
+      200,
+      "payments-api",
+      "warn",
+      "rate_limit_shedding local limiter",
+      "[\"rate_limit\",\"shed\"]"
+    ],
+    [
+      400,
+      "payments-api",
+      "warn",
+      "rate_limit_shedding",
+      "[\"rate_limit\"]"
+    ]
+  ]
+}

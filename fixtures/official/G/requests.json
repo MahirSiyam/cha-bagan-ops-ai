@@ -1,0 +1,31 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "G",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "theme": "competing_controllers",
+  "conditions": {
+    "controllerOwned": true,
+    "controllerName": "flux-ledger"
+  },
+  "columns": [
+    "offset_ms",
+    "service_id",
+    "route",
+    "outcome",
+    "status_code",
+    "attempt_number",
+    "is_canary",
+    "mesh_rejected",
+    "on_edge_path",
+    "latency_ms",
+    "trace_id",
+    "span_id",
+    "request_key",
+    "observation_key"
+  ],
+  "rows": [
+    [0, "ledger-service", "/ledger", "ERROR", 500, 1, false, false, false, 90, "tg1", "sg1", "g-1", "g-obs-1"],
+    [500, "ledger-service", "/ledger", "ERROR", 500, 1, false, false, false, 95, "tg2", "sg2", "g-2", "g-obs-2"]
+  ]
+}

@@ -61,6 +61,16 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value !== 'false'),
+  /** Role assigned on auto-provision (never default to ADMIN in production). */
+  DEFAULT_OPERATOR_ROLE: z
+    .enum([
+      'SRE',
+      'PLATFORM_ENGINEER',
+      'SERVICE_OWNER',
+      'ENGINEERING_MANAGER',
+      'ADMIN',
+    ])
+    .default('SRE'),
   GROQ_API_KEY: emptyToUndefined,
   LLM_MODEL_NAME: emptyToUndefined,
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(12000),

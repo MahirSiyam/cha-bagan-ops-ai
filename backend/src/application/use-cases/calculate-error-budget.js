@@ -79,6 +79,63 @@ export function createCalculateErrorBudget(deps) {
       }
     }
 
-    return { result, snapshotId: persisted?.id ?? null, evaluatedAt: deps.clock.nowIso() };
+    return {
+      result,
+      readable: toReadableBudget(result),
+      snapshotId: persisted?.id ?? null,
+      evaluatedAt: deps.clock.nowIso(),
+    };
+  };
+}
+
+/**
+ * Presentation helpers for APIs/UI — does not change engine math.
+ * @param {ReturnType<typeof calculateErrorBudget>} result
+ */
+function toReadableBudget(result) {
+  const pct = (rate, digits = 2) =>
+    rate == null || !Number.isFinite(Number(rate))
+      ? null
+      : `${(Number(rate) * 100).toFixed(digits)}%`;
+
+  const allowed = result.allowedFailures;
+  const remaining = result.remainingFailures;
+  const remainingFraction =
+    allowed != null && allowed > 0 && remaining != null
+      ? remaining / allowed
+      : null;
+
+  const consumedOfBudget =
+    result.consumedPercent == null || !Number.isFinite(result.consumedPercent)
+      ? null
+      : result.consumedPercent;
+
+  return {
+    objectivePercent: pct(result.objective, 2),
+    allowedErrorRatePercent: pct(
+      result.objective != null ? 1 - result.objective : null,
+      3,
+    ),
+    /** Remaining error budget as % of allowance (0% = exhausted). */
+    remainingBudgetPercent:
+      remainingFraction == null
+        ? null
+        : remainingFraction <= 0
+          ? '0% (exhausted)'
+          : pct(remainingFraction, 1),
+    /** How much of the allowance was used (can exceed 100% when over budget). */
+    consumedOfBudgetPercent:
+      consumedOfBudget == null
+        ? null
+        : consumedOfBudget > 1000
+          ? `>${(1000).toFixed(0)}% (severely over budget)`
+          : `${consumedOfBudget.toFixed(1)}%`,
+    remainingFraction,
+    summary:
+      result.basis === 'INSUFFICIENT_DATA'
+        ? result.reason ?? 'Insufficient data'
+        : remaining != null && remaining < 0
+          ? `Over budget — consumed ${result.consumedFailures} of ~${Number(allowed).toFixed(3)} allowed failures (${pct(result.objective)} SLO)`
+          : `Within budget — ${pct(remainingFraction, 1)} remaining at ${pct(result.objective)} SLO`,
   };
 }

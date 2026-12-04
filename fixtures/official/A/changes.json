@@ -1,0 +1,21 @@
+{
+  "fixtureVersion": "1.0",
+  "scenarioCode": "A",
+  "source": "FIXTURE",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "changes": [
+    {
+      "changeId": "chg-a-pool-1",
+      "principalType": "CONTROLLER",
+      "author": "mesh-controller",
+      "committedAt": "2025-12-31T23:50:00.000Z",
+      "objectId": "envoy-cluster-payments",
+      "objectKind": "EnvoyCluster",
+      "fieldPath": "circuit_breakers.thresholds.max_connections",
+      "before": 1024,
+      "after": 32,
+      "summary": "max_connections reduced causing pool overflow",
+      "mechanism": "CONNECTION_POOL_OVERFLOW"
+    }
+  ]
+}

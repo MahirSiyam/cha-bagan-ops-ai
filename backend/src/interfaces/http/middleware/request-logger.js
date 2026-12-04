@@ -12,5 +12,14 @@ export function createRequestLogger(logger) {
     customProps: (req) => ({
       requestId: req.headers['x-request-id'],
     }),
+    redact: {
+      paths: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'req.headers["x-api-key"]',
+        'res.headers["set-cookie"]',
+      ],
+      censor: '[Redacted]',
+    },
   });
 }

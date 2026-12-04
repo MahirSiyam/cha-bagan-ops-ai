@@ -51,11 +51,11 @@ describe('resolveAuthenticatedOperator', () => {
       },
       operators: fresh,
       autoProvisionOperators: true,
-      defaultOperatorRole: 'ADMIN',
+      defaultOperatorRole: 'SRE',
     });
     const session = await useCase({ accessToken: 'tok' });
     expect(session.operator.userId).toBe('44444444-4444-4444-4444-444444444444');
-    expect(session.operator.role).toBe('ADMIN');
+    expect(session.operator.role).toBe('SRE');
     expect(session.operator.active).toBe(true);
   });
 
