@@ -20,6 +20,10 @@ export function createIncidentRouter(deps) {
     Promise.resolve(c.history(req, res)).catch(next);
   });
 
+  router.get('/:incidentId/detections', (req, res, next) => {
+    Promise.resolve(c.detections(req, res)).catch(next);
+  });
+
   router.get('/:incidentId/audit', (req, res, next) => {
     Promise.resolve(c.audit(req, res)).catch(next);
   });

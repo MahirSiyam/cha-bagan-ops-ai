@@ -89,6 +89,17 @@ export function createSloController(deps) {
         });
         return;
       }
+      // Paginated (keyset) history when limit/before/serviceId is supplied; legacy full list otherwise.
+      const paged = req.query.limit || req.query.before || req.query.serviceId;
+      if (paged && deps.listSliPage) {
+        const page = await deps.listSliPage(runId, {
+          limit: req.query.limit ? Number(req.query.limit) : undefined,
+          before: typeof req.query.before === 'string' ? req.query.before : null,
+          serviceId: typeof req.query.serviceId === 'string' ? req.query.serviceId : null,
+        });
+        res.status(200).json({ runId, evaluations: page.items, nextCursor: page.nextCursor });
+        return;
+      }
       const evaluations = await deps.listSliByRun(runId);
       res.status(200).json({ runId, evaluations });
     },

@@ -120,7 +120,9 @@ function SimulationBody() {
           <Panel title="Detected incidents">
             {detected.length === 0 ? (
               <p className="text-sm text-slate-500">
-                No incident array in response. Check engine output payload.
+                {result?.detection
+                  ? 'Detection ran right after ingestion: no anomaly found (errors may be excluded canary / mesh-local traffic).'
+                  : 'Detection did not run for this replay.'}
               </p>
             ) : (
               <ul className="space-y-2 text-sm">

@@ -1,11 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { detectAnomaly } from '../../domain/engines/anomaly.engine.js';
-import { DependencyUnavailableError } from '../../domain/errors/http-domain-error.js';
+import {
+  ConflictError,
+  DependencyUnavailableError,
+} from '../../domain/errors/http-domain-error.js';
 
 /**
+ * Deterministic anomaly detection + (optional) incident creation. No LLM.
+ *
+ * Incident identity: run + service + detection rule (`slo-anomaly:<service>`) while the
+ * incident is not RESOLVED. The database enforces this with a unique partial index, so
+ * concurrent workers cannot create duplicates; the loser of a race re-reads and reuses.
+ * A failure that returns after the earlier incident was RESOLVED opens a NEW incident that
+ * links back through `recurrenceOf`.
+ *
  * @param {{
  *   sloEvaluations: import('../ports/out/slo-evaluation-repository.js').SloEvaluationRepository,
  *   incidents?: import('../ports/out/incident-repository.js').IncidentRepository | null,
+ *   incidentDetections?: import('../ports/out/incident-detection-repository.js').IncidentDetectionRepository | null,
  *   audit?: import('../ports/out/audit-store.js').AuditStore | null,
  *   clock: import('../ports/out/clock.js').Clock,
  * }} deps
@@ -25,11 +37,16 @@ export function createDetectAnomaly(deps) {
    *   observations?: any[],
    *   source?: 'REQUESTS'|'METRICS',
    *   metricCounts?: import('../../domain/engines/sli.engine.js').MetricWindowCounts,
+   *   metricCountsByWindowSeconds?: Record<number, import('../../domain/engines/sli.engine.js').MetricWindowCounts>,
    *   assumptions?: Record<string, unknown>,
    *   telemetrySpanSeconds?: number,
    *   tiers?: import('../../domain/engines/burn-rate.engine.js').BurnTierConfig[],
    *   persist?: boolean,
    *   openIncidentOnDetect?: boolean,
+   *   minEligibleRequests?: number,
+   *   bucketKey?: string|null,
+   *   auditEveryEvaluation?: boolean,
+   *   detectionContext?: { evidenceIds?: string[], sourceRefs?: Record<string, unknown> },
    * }} input
    */
   return async function detectAnomalyUseCase(input) {
@@ -48,16 +65,25 @@ export function createDetectAnomaly(deps) {
       observations: input.observations,
       source: input.source,
       metricCounts: input.metricCounts,
+      metricCountsByWindowSeconds: input.metricCountsByWindowSeconds,
       assumptions: input.assumptions,
       telemetrySpanSeconds: input.telemetrySpanSeconds,
       tiers: input.tiers,
+      minEligibleRequests: input.minEligibleRequests,
     });
 
     /** @type {string|null} */
     let incidentId = null;
+    let incidentCreated = false;
+    /** @type {string|null} */
+    let sliEvaluationId = null;
+    /** @type {string|null} */
+    let recurrenceOf = null;
 
     if (input.persist !== false) {
-      await deps.sloEvaluations.saveSliEvaluation({
+      const bucketKey = input.bucketKey ?? null;
+
+      const savedSli = await deps.sloEvaluations.saveSliEvaluation({
         runId: input.runId,
         sloConfigId: input.sloConfigId,
         windowStart: result.sli.windowStart,
@@ -77,7 +103,9 @@ export function createDetectAnomaly(deps) {
           ...result.sli.assumptions,
           anomalySignals: result.signals,
         },
+        bucketKey,
       });
+      sliEvaluationId = savedSli?.id ?? null;
 
       await deps.sloEvaluations.saveErrorBudgetSnapshot({
         runId: input.runId,
@@ -89,9 +117,15 @@ export function createDetectAnomaly(deps) {
         allowedFailures: result.budget.allowedFailures,
         consumedFailures: result.budget.consumedFailures,
         assumptions: result.budget.assumptions,
+        bucketKey,
       });
 
+      // burn_evaluations references the SLO config's own tiers. When the config has no
+      // tiers (the engine then evaluates built-in defaults) or a subset, only persist rows
+      // for tiers that really belong to the config; the rest stay in-memory in the result.
+      const configuredTiers = new Set((input.tiers ?? []).map((t) => t.tier));
       for (const tier of result.burn.tiers) {
+        if (!configuredTiers.has(tier.tier)) continue;
         await deps.sloEvaluations.saveBurnEvaluation({
           runId: input.runId,
           sloConfigId: input.sloConfigId,
@@ -101,48 +135,68 @@ export function createDetectAnomaly(deps) {
           shortEvaluationId: null,
           decision: tier.decision,
           reason: tier.reason,
+          bucketKey,
         });
       }
 
-      if (
-        input.openIncidentOnDetect &&
-        result.anomalyDetected &&
-        deps.incidents &&
-        result.sli.userVisibleSli
-      ) {
-        const fingerprint = `slo-anomaly:${input.serviceId}:${result.signals
-          .map((s) => s.code)
-          .sort()
-          .join(',')}`;
-        const existing = await deps.incidents.findOpenByFingerprint(
-          input.runId,
-          fingerprint,
-        );
+      if (input.openIncidentOnDetect && result.incidentWorthy && deps.incidents) {
+        // Incident identity: run + service + rule, while not RESOLVED.
+        const fingerprint = `slo-anomaly:${input.serviceId}`;
+        let existing = await deps.incidents.findOpenByFingerprint(input.runId, fingerprint);
+
         if (!existing) {
-          const incident = await deps.incidents.save({
-            id: cryptoRandomId(),
+          const previous = deps.incidents.findLatestByFingerprint
+            ? await deps.incidents.findLatestByFingerprint(input.runId, fingerprint)
+            : null;
+          recurrenceOf = previous?.status === 'RESOLVED' ? previous.id : null;
+          try {
+            const incident = await deps.incidents.save({
+              id: randomUUID(),
+              runId: input.runId,
+              serviceId: input.serviceId,
+              summary: `SLO anomaly detected on ${input.serviceId}`,
+              fingerprint,
+              category: 'UNKNOWN',
+              severity: 'UNATTRIBUTED',
+              severityReason: 'Pending impact evaluation',
+              status: 'DETECTED',
+              decisionStatus: 'PENDING',
+              recurrenceOf,
+              detectedAt: input.evaluatedAt,
+              updatedAt: input.evaluatedAt,
+              statusEnteredAt: input.evaluatedAt,
+              version: 1,
+            });
+            incidentId = incident.id;
+            incidentCreated = true;
+          } catch (error) {
+            // Another worker won the race on the unique open-incident index: reuse theirs.
+            if (!(error instanceof ConflictError)) throw error;
+            existing = await deps.incidents.findOpenByFingerprint(input.runId, fingerprint);
+            if (!existing) throw error;
+            recurrenceOf = null;
+          }
+        }
+        if (existing) incidentId = existing.id;
+
+        if (incidentId && deps.incidentDetections) {
+          await deps.incidentDetections.record({
             runId: input.runId,
-            serviceId: input.serviceId,
-            summary: `SLO anomaly detected on ${input.serviceId}`,
-            fingerprint,
-            category: 'UNKNOWN',
-            severity: 'UNATTRIBUTED',
-            severityReason: 'Pending impact evaluation',
-            status: 'DETECTED',
-            decisionStatus: 'PENDING',
-            recurrenceOf: null,
+            incidentId,
+            bucketKey: bucketKey ?? `eval:${input.evaluatedAt}`,
             detectedAt: input.evaluatedAt,
-            updatedAt: input.evaluatedAt,
-            statusEnteredAt: input.evaluatedAt,
-            version: 1,
+            signals: result.signals.map((s) => ({ code: s.code, severity: s.severity, message: s.message })),
+            sliEvaluationId,
+            evidenceIds: input.detectionContext?.evidenceIds ?? [],
+            sourceRefs: input.detectionContext?.sourceRefs ?? {},
           });
-          incidentId = incident.id;
-        } else {
-          incidentId = existing.id;
         }
       }
 
-      if (deps.audit) {
+      // Automatic polling would otherwise add an audit row every cycle: audit when an
+      // incident is created, or on every evaluation for manual calls (previous behaviour).
+      const auditEvery = input.auditEveryEvaluation !== false;
+      if (deps.audit && (auditEvery || incidentCreated)) {
         await deps.audit.append({
           incidentId,
           eventType: 'anomaly.detected',
@@ -150,11 +204,19 @@ export function createDetectAnomaly(deps) {
           actorLabel: 'slo-engine',
           entityType: 'anomaly',
           entityId: input.serviceId,
-          note: result.anomalyDetected
+          note: result.incidentWorthy
             ? `Anomaly signals: ${result.signals.map((s) => s.code).join(', ')}`
-            : 'No anomaly signals',
+            : result.anomalyDetected
+              ? `Anomaly warning without incident (${result.notWorthyReason}): ${result.signals.map((s) => s.code).join(', ')}`
+              : 'No anomaly signals',
           beforeState: null,
-          afterState: { signals: result.signals, anomalyDetected: result.anomalyDetected },
+          afterState: {
+            signals: result.signals,
+            anomalyDetected: result.anomalyDetected,
+            incidentWorthy: result.incidentWorthy,
+            notWorthyReason: result.notWorthyReason,
+            source: result.sli.source,
+          },
         });
       }
     }
@@ -162,11 +224,10 @@ export function createDetectAnomaly(deps) {
     return {
       result,
       incidentId,
+      incidentCreated,
+      recurrenceOf,
+      sliEvaluationId,
       evaluatedAt: deps.clock.nowIso(),
     };
   };
-}
-
-function cryptoRandomId() {
-  return randomUUID();
 }

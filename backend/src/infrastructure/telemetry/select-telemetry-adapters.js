@@ -20,6 +20,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  *   tempoUrl: string,
  *   timeoutMs: number,
  *   retryMax: number,
+ *   prometheusSchema?: object,
+ *   lokiSchema?: object,
  * }} config
  */
 export function selectTelemetryAdapters(config) {
@@ -47,11 +49,13 @@ export function selectTelemetryAdapters(config) {
       baseUrl: config.prometheusUrl,
       timeoutMs: config.timeoutMs,
       retryMax: config.retryMax,
+      schema: /** @type {any} */ (config.prometheusSchema),
     }),
     logQuery: createLokiAdapter({
       baseUrl: config.lokiUrl,
       timeoutMs: config.timeoutMs,
       retryMax: config.retryMax,
+      schema: /** @type {any} */ (config.lokiSchema),
     }),
     traceQuery: createTempoAdapter({
       baseUrl: config.tempoUrl,

@@ -70,6 +70,7 @@ export function createEvaluateActionSafety(deps) {
       try {
         recentChanges = await deps.changeEvent.listChanges({
           service: action.target,
+          incidentId: action.incidentId,
           from: new Date(
             Date.parse(deps.clock.nowIso()) - policy.recentHumanMinutes * 60_000,
           ).toISOString(),

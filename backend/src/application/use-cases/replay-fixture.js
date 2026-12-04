@@ -20,12 +20,13 @@ import { ConflictError } from '../../domain/errors/http-domain-error.js';
  *   evidence: import('../ports/out/evidence-repository.js').EvidenceRepository,
  *   services: import('../ports/out/service-repository.js').ServiceRepository | null,
  *   collectObservations: (input: any) => Promise<any>,
+ *   detectForRun?: ((input: any) => Promise<any>) | null,
  *   clock: import('../ports/out/clock.js').Clock,
  * }} deps
  */
 export function createReplayFixture(deps) {
   /**
-   * @param {{ scenarioCode: string, serviceId?: string }} input
+   * @param {{ scenarioCode: string, serviceId?: string, detect?: boolean }} input
    */
   return async function replayFixture(input) {
     const located = await deps.locateRequestsFixture(input.scenarioCode);
@@ -153,6 +154,20 @@ export function createReplayFixture(deps) {
       },
     });
 
+    // Detect right after ingestion (deterministic engines only). Never fails the replay.
+    /** @type {any} */
+    let detection = null;
+    if (input.detect !== false && deps.detectForRun && collection.observationsStored > 0) {
+      try {
+        detection = await deps.detectForRun({
+          runId: run.id,
+          serviceId: input.serviceId,
+        });
+      } catch (error) {
+        detection = { error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+
     return {
       runId: run.id,
       scenarioCode: input.scenarioCode,
@@ -163,6 +178,8 @@ export function createReplayFixture(deps) {
       evidenceIds: collection.evidenceIds,
       warnings: [...warnings, ...(collection.warnings ?? [])],
       window: { from, to },
+      detection,
+      detectedIncidents: detection?.detectedIncidents ?? [],
     };
   };
 }

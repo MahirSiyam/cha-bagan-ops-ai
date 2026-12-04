@@ -51,6 +51,7 @@ export function createCorrelateEvidence(deps) {
       try {
         const changes = await deps.changeEvent.listChanges({
           service: input.serviceId,
+          runId: input.runId,
           from: input.windowStart,
           to: input.windowEnd,
         });

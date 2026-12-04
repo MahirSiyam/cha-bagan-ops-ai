@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import pino from 'pino';
 import { loadEnv } from '../config/env.js';
@@ -28,6 +29,7 @@ import {
 } from '../infrastructure/telemetry/fixture-compact-json.js';
 import { createGitChangeAdapter } from '../infrastructure/change-events/git-change.adapter.js';
 import { createAuditChangeAdapter } from '../infrastructure/change-events/audit-change.adapter.js';
+import { createPgConfigChangeAdapter } from '../infrastructure/change-events/pg-config-change.adapter.js';
 import { createDeploymentChangeAdapter } from '../infrastructure/change-events/deployment-change.adapter.js';
 import { createCompositeChangeAdapter } from '../infrastructure/change-events/composite-change.adapter.js';
 import { createReasoning } from '../infrastructure/reasoning/create-reasoning.js';
@@ -67,6 +69,15 @@ import { createGetOperatorProfile } from '../application/use-cases/get-operator-
 import { createCollectObservations } from '../application/use-cases/collect-observations.js';
 import { createRetrieveEvidence } from '../application/use-cases/retrieve-evidence.js';
 import { createReplayFixture } from '../application/use-cases/replay-fixture.js';
+import { createInMemoryTelemetryPollStateRepository } from '../infrastructure/database/in-memory-telemetry-poll-state-repository.js';
+import { createInMemoryIncidentDetectionRepository } from '../infrastructure/database/in-memory-incident-detection-repository.js';
+import { createCorrelateTelemetry } from '../application/use-cases/correlate-telemetry.js';
+import { createDetectIncidents } from '../application/use-cases/detect-incidents.js';
+import { createPollTelemetry } from '../application/use-cases/poll-telemetry.js';
+import { createAutoInvestigateIncident } from '../application/use-cases/auto-investigate-incident.js';
+import { createGetTelemetryPollStatus } from '../application/use-cases/get-telemetry-poll-status.js';
+import { createDetectForRun } from '../application/use-cases/detect-for-run.js';
+import { createCollectAndDetect } from '../application/use-cases/collect-and-detect.js';
 import { createEvaluateSli } from '../application/use-cases/evaluate-sli.js';
 import { createEvaluateBurnRate } from '../application/use-cases/evaluate-burn-rate.js';
 import { createCalculateErrorBudget } from '../application/use-cases/calculate-error-budget.js';
@@ -207,8 +218,30 @@ export function createContainer(envSource = process.env) {
     prometheusUrl: env.PROMETHEUS_URL,
     lokiUrl: env.LOKI_URL,
     tempoUrl: env.TEMPO_URL,
-    timeoutMs: env.TELEMETRY_TIMEOUT_MS,
+    timeoutMs: env.TELEMETRY_REQUEST_TIMEOUT_MS,
     retryMax: env.TELEMETRY_RETRY_MAX,
+    prometheusSchema: {
+      requestsMetric: env.PROM_REQUESTS_METRIC,
+      durationMetric: env.PROM_DURATION_METRIC,
+      labels: {
+        service: env.PROM_LABEL_SERVICE,
+        status: env.PROM_LABEL_STATUS,
+        route: env.PROM_LABEL_ROUTE,
+        pod: env.PROM_LABEL_POD,
+        version: env.PROM_LABEL_VERSION,
+        canary: env.PROM_LABEL_CANARY,
+        meshRejected: env.PROM_LABEL_MESH_REJECTED,
+        trafficSource: env.PROM_LABEL_TRAFFIC_SOURCE,
+        attempt: env.PROM_LABEL_ATTEMPT,
+        run: env.PROM_LABEL_RUN ?? null,
+      },
+    },
+    lokiSchema: {
+      serviceLabel: env.LOKI_LABEL_SERVICE,
+      statusField: env.LOKI_STATUS_FIELD,
+      pageLimit: env.TELEMETRY_LOG_PAGE_LIMIT,
+      maxPages: env.TELEMETRY_LOG_MAX_PAGES,
+    },
   });
 
   const changeEvent = createCompositeChangeAdapter({
@@ -219,6 +252,7 @@ export function createContainer(envSource = process.env) {
         retryMax: env.TELEMETRY_RETRY_MAX,
       }),
       createAuditChangeAdapter({ auditStore }),
+      createPgConfigChangeAdapter({ pool }),
       createDeploymentChangeAdapter({
         baseUrl: env.DEPLOYMENT_CHANGE_URL,
         timeoutMs: env.TELEMETRY_TIMEOUT_MS,
@@ -227,8 +261,15 @@ export function createContainer(envSource = process.env) {
     ],
   });
 
+  const pollState =
+    dbRepos?.pollState ?? createInMemoryTelemetryPollStateRepository();
+  const incidentDetections =
+    dbRepos?.incidentDetections ?? createInMemoryIncidentDetectionRepository();
+
   const ports = {
     clock,
+    pollState,
+    incidentDetections,
     authGateway,
     operators,
     services: dbRepos?.services ?? null,
@@ -322,6 +363,7 @@ export function createContainer(envSource = process.env) {
   const detectAnomaly = createDetectAnomaly({
     sloEvaluations: ports.sloEvaluations,
     incidents: ports.incidents,
+    incidentDetections: ports.incidentDetections,
     audit: ports.audit,
     clock,
   });
@@ -384,6 +426,7 @@ export function createContainer(envSource = process.env) {
     evidence: ports.evidence,
     reasoning: ports.reasoning,
     audit: ports.audit,
+    configObjects: dbRepos?.configObjects ?? null,
     clock,
   });
   const evaluateActionSafety = createEvaluateActionSafety({
@@ -512,6 +555,79 @@ export function createContainer(envSource = process.env) {
     scenarioRuns: ports.scenarioRuns,
   });
 
+  const detectForRun = createDetectForRun({
+    telemetry: ports.telemetry,
+    sloConfigs: ports.sloConfigs,
+    detectAnomaly,
+    clock,
+  });
+  const collectAndDetect = createCollectAndDetect({
+    collectObservations,
+    detectForRun,
+  });
+
+  // --- Autonomous telemetry pipeline (poll worker -> detection -> investigation) -----
+  const pollRuntime = {
+    runId: /** @type {string|null} */ (env.TELEMETRY_POLL_RUN_ID ?? null),
+    workerRunning: false,
+  };
+  const correlateTelemetry = createCorrelateTelemetry({
+    allowLogOnly: env.TELEMETRY_ALLOW_LOG_ONLY_SLI,
+  });
+  const detectIncidents = createDetectIncidents({
+    detectAnomaly,
+    minEligibleRequests: env.AUTO_DETECTION_MIN_ELIGIBLE_REQUESTS,
+  });
+  const autoInvestigateIncident = createAutoInvestigateIncident({
+    investigateIncident,
+    runIncidentPipeline,
+    incidents: ports.incidents,
+    audit: ports.audit,
+    enabled: env.AUTO_INVESTIGATION_ENABLED,
+    proposePlan: env.AUTO_PLAN_PROPOSAL_ENABLED,
+  });
+  const pollTelemetry = createPollTelemetry({
+    metricsQuery: ports.metricsQuery,
+    logQuery: ports.logQuery,
+    collectObservations,
+    evidence: ports.evidence,
+    pollState: ports.pollState,
+    sloConfigs: ports.sloConfigs,
+    correlate: correlateTelemetry,
+    detectIncidents,
+    autoInvestigate: autoInvestigateIncident,
+    clock,
+    workerId: `${os.hostname()}:${process.pid}`,
+    config: {
+      mode: env.TELEMETRY_MODE,
+      queryWindowMs: env.TELEMETRY_QUERY_WINDOW_MS,
+      overlapMs: env.TELEMETRY_QUERY_OVERLAP_MS,
+      maxCatchUpMs: env.TELEMETRY_MAX_CATCHUP_MS,
+      staleMs: env.TELEMETRY_STALE_MS,
+      leaseTtlMs: env.TELEMETRY_LEASE_TTL_MS,
+      bucketMs: env.TELEMETRY_SLI_BUCKET_MS,
+      autoDetectionEnabled: env.AUTO_DETECTION_ENABLED,
+      maxObservationsPerPoll: env.TELEMETRY_MAX_OBSERVATIONS_PER_POLL,
+      // another instance's cycle inside half an interval makes this one redundant
+      minPollIntervalMs: Math.floor(env.TELEMETRY_POLL_INTERVAL_MS / 2),
+    },
+  });
+  const getTelemetryPollStatus = createGetTelemetryPollStatus({
+    pollState: ports.pollState,
+    incidents: ports.incidents,
+    clock,
+    runtime: () => ({
+      enabled: env.TELEMETRY_POLL_ENABLED,
+      mode: env.TELEMETRY_MODE,
+      intervalMs: env.TELEMETRY_POLL_INTERVAL_MS,
+      queryWindowMs: env.TELEMETRY_QUERY_WINDOW_MS,
+      autoDetectionEnabled: env.AUTO_DETECTION_ENABLED,
+      autoInvestigationEnabled: env.AUTO_INVESTIGATION_ENABLED,
+      runId: pollRuntime.runId,
+      workerRunning: pollRuntime.workerRunning,
+    }),
+  });
+
   const replayFixture = createReplayFixture({
     locateRequestsFixture: (scenarioCode) =>
       locateOfficialFixture({
@@ -525,6 +641,7 @@ export function createContainer(envSource = process.env) {
     evidence: ports.evidence,
     services: ports.services,
     collectObservations,
+    detectForRun,
     clock,
   });
 
@@ -541,9 +658,11 @@ export function createContainer(envSource = process.env) {
   });
 
   const telemetryController = createTelemetryController({
-    collectObservations,
+    // HTTP ingestion detects immediately after storing new observations.
+    collectObservations: collectAndDetect,
     retrieveEvidence,
     replayFixture,
+    getTelemetryPollStatus,
   });
   const getMeshTopology = createGetMeshTopology();
 
@@ -558,6 +677,8 @@ export function createContainer(envSource = process.env) {
     verifyRecovery,
     closeIncident,
     reopenIncident,
+    listIncidentDetections: (incidentId, options) =>
+      ports.incidentDetections.listByIncident(incidentId, options),
   });
 
   const remediationController = createRemediationController({
@@ -578,6 +699,10 @@ export function createContainer(envSource = process.env) {
     listSliByRun:
       typeof ports.sloEvaluations?.listSliByRun === 'function'
         ? (runId) => ports.sloEvaluations.listSliByRun(runId)
+        : null,
+    listSliPage:
+      typeof ports.sloEvaluations?.listSliPage === 'function'
+        ? (runId, page) => ports.sloEvaluations.listSliPage(runId, page)
         : null,
   });
 
@@ -600,6 +725,12 @@ export function createContainer(envSource = process.env) {
     listSloConfigs,
     getOperatorProfile,
     collectObservations,
+    collectAndDetect,
+    detectForRun,
+    pollTelemetry,
+    detectIncidents,
+    autoInvestigateIncident,
+    getTelemetryPollStatus,
     retrieveEvidence,
     replayFixture,
     evaluateSli,
@@ -636,6 +767,7 @@ export function createContainer(envSource = process.env) {
     pool,
     ports,
     useCases,
+    pollRuntime,
     healthController,
     directoryController,
     telemetryController,

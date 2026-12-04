@@ -25,9 +25,34 @@
 
 | Method | Path | Body (demo) |
 |--------|------|-------------|
-| POST | `/api/telemetry/collect` | `{ "runId", "serviceId", "from", "to", "observations": [] }` |
-| POST | `/api/telemetry/replay` | `{ "scenarioCode": "A", "serviceId": "payments-api" }` |
+| POST | `/api/telemetry/collect` | `{ "runId", "serviceId", "from", "to", "observations": [], "detect": true }` — stores observations, then **detects in the same call** (response adds `detection`, `detectedIncidents`) |
+| POST | `/api/telemetry/replay` | `{ "scenarioCode": "A", "serviceId": "payments-api", "detect": true }` — `detect:false` skips auto-detection |
 | GET | `/api/telemetry/runs/:runId/evidence` | |
+| GET | `/api/telemetry/poll/status?runId=&limit=` | Autonomous poll worker status (read model, see below) |
+
+### `GET /api/telemetry/poll/status`
+
+Persisted state of the autonomous poll worker (`docs/poll-worker.md`). Always authenticated; no
+secrets in the payload.
+
+```json
+{
+  "worker":  { "enabled": true, "running": true, "mode": "live", "intervalMs": 15000, "queryWindowMs": 60000,
+               "autoDetectionEnabled": true, "autoInvestigationEnabled": true, "runId": "…",
+               "lastPollAt": "…", "lastSuccessfulPollAt": "…", "lastDetectionAt": "…", "nextPollAt": "…" },
+  "sources": [ { "source": "PROMETHEUS", "status": "UP|DOWN|UNKNOWN", "lastCheckedAt": "…", "lastSuccessAt": "…",
+                 "lastError": null, "consecutiveFailures": 0, "latencyMs": 12 }, { "source": "LOKI", … } ],
+  "totals":  { "metricSeries": 0, "logEntries": 0, "observationsStored": 0, "observationsInsufficient": 0 },
+  "services": [ { "serviceId": "payments-api", "status": "SUCCEEDED|DEGRADED|INSUFFICIENT_EVIDENCE|FAILED|RUNNING",
+                  "detection": { "outcome": "EVALUATED|INSUFFICIENT_EVIDENCE|DISABLED", "signals": [], "incidentCreated": false },
+                  "warnings": [], "error": null } ],
+  "recentExecutions": [],
+  "activeIncidents": []
+}
+```
+
+`totals` cover the returned recent executions, not lifetime. When the worker is disabled,
+`worker.enabled=false` and the dashboard says so instead of showing a healthy state.
 
 ## SLO
 
@@ -38,7 +63,8 @@
 | POST | `/api/slo/error-budget` | Requires windowStart/End |
 | POST | `/api/slo/detect-anomaly` | Requires evaluatedAt + windows |
 | POST | `/api/slo/update-config` | Needs `UPDATE_SLO_CONFIGURATION` |
-| GET | `/api/slo/evaluations?runId=` | |
+| GET | `/api/slo/evaluations?runId=` | Full list for the run (legacy) |
+| GET | `/api/slo/evaluations?runId=&limit=&before=&serviceId=` | Keyset-paginated, newest first. Returns `{ runId, evaluations, nextCursor }`; pass `nextCursor` as `before` |
 
 ## Incidents
 
@@ -46,6 +72,7 @@
 |--------|------|
 | GET | `/api/incidents` |
 | GET | `/api/incidents/:id/history` |
+| GET | `/api/incidents/:id/detections?limit=` | Bucketed detections that confirmed the incident: signals, SLI evaluation id, evidence ids, the PromQL/LogQL used |
 | GET | `/api/incidents/:id/audit` |
 | POST | `/api/incidents/:id/investigate` |
 | POST | `/api/incidents/:id/review-attribution` |

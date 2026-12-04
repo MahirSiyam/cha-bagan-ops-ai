@@ -5,7 +5,8 @@
  * @property {string} service
  * @property {string} from
  * @property {string} to
- * @property {string} [incidentId]
+ * @property {string} [incidentId] Scope to the incident's scenario run when supported.
+ * @property {string} [runId] Scope to a scenario run when supported (prevents cross-run leakage).
  *
  * @typedef {object} ChangeEventRecord
  * @property {string} id

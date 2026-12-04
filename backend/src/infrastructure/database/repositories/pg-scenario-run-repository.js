@@ -55,6 +55,16 @@ export function createPgScenarioRunRepository(executor) {
       });
     },
 
+    async findLatestLive() {
+      const result = await query(
+        executor,
+        `select * from ops.scenario_runs
+          where source = 'LIVE' and status = 'RUNNING'
+          order by started_at desc limit 1`,
+      );
+      return result.rows[0] ? mapRun(result.rows[0]) : null;
+    },
+
     async findById(id) {
       const result = await query(
         executor,

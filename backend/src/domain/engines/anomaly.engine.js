@@ -17,9 +17,11 @@ import { calculateErrorBudget } from './error-budget.engine.js';
  * @property {import('../policies/exclusion-specifications.js').ObservationLike[]} [observations]
  * @property {'REQUESTS'|'METRICS'} [source]
  * @property {import('./sli.engine.js').MetricWindowCounts} [metricCounts]
+ * @property {Record<number, import('./sli.engine.js').MetricWindowCounts>} [metricCountsByWindowSeconds]
  * @property {Record<string, unknown>} [assumptions]
  * @property {number} [telemetrySpanSeconds]
  * @property {import('./burn-rate.engine.js').BurnTierConfig[]} [tiers]
+ * @property {number} [minEligibleRequests] minimum eligible requests before an incident is justified (default 1)
  *
  * @typedef {object} AnomalySignal
  * @property {string} code
@@ -29,7 +31,9 @@ import { calculateErrorBudget } from './error-budget.engine.js';
  *
  * @typedef {object} AnomalyEngineResult
  * @property {string} serviceId
- * @property {boolean} anomalyDetected
+ * @property {boolean} anomalyDetected  any WARNING/CRITICAL signal (includes data-quality warnings)
+ * @property {boolean} incidentWorthy    a real, eligible, user-visible failure signal (SLI/burn/budget)
+ * @property {string|null} notWorthyReason why an anomaly did not justify an incident
  * @property {AnomalySignal[]} signals
  * @property {import('./sli.engine.js').SliEngineResult} sli
  * @property {ReturnType<typeof evaluateBurnRate>} burn
@@ -61,6 +65,7 @@ export function detectAnomaly(input) {
     observations: input.observations,
     source: input.source,
     metricCounts: input.metricCounts,
+    metricCountsByWindowSeconds: input.metricCountsByWindowSeconds,
     assumptions: input.assumptions,
     telemetrySpanSeconds: input.telemetrySpanSeconds,
     tiers: input.tiers,
@@ -144,9 +149,33 @@ export function detectAnomaly(input) {
     (s) => s.severity === 'WARNING' || s.severity === 'CRITICAL',
   );
 
+  // ZERO_ELIGIBLE / OFF_EDGE_SKIPPED are data-quality facts (all traffic excluded or the
+  // service is off-edge); they are not user-visible failures and must not open incidents.
+  const failureSignal = signals.some(
+    (s) =>
+      s.code === 'SLI_BELOW_OBJECTIVE' ||
+      s.code === 'ERROR_BUDGET_EXHAUSTED' ||
+      /^BURN_TIER_\d+_FIRED$/.test(s.code),
+  );
+  const minEligible = Math.max(1, input.minEligibleRequests ?? 1);
+  const enoughEligible = sli.eligibleCount >= minEligible;
+  const incidentWorthy = sli.userVisibleSli && failureSignal && enoughEligible;
+
+  /** @type {string|null} */
+  let notWorthyReason = null;
+  if (!incidentWorthy) {
+    if (!sli.userVisibleSli) notWorthyReason = 'OFF_EDGE_SERVICE';
+    else if (sli.eligibleCount === 0 && sli.observedCount > 0) notWorthyReason = 'ALL_TRAFFIC_EXCLUDED';
+    else if (sli.eligibleCount === 0) notWorthyReason = 'NO_ELIGIBLE_TRAFFIC';
+    else if (failureSignal && !enoughEligible) notWorthyReason = 'BELOW_MIN_ELIGIBLE_REQUESTS';
+    else notWorthyReason = 'WITHIN_OBJECTIVE';
+  }
+
   return {
     serviceId: input.serviceId,
     anomalyDetected,
+    incidentWorthy,
+    notWorthyReason,
     signals,
     sli,
     burn,

@@ -44,6 +44,16 @@ npm run dev:frontend
 3. Promote to ADMIN only via DB / privileged ops when needed.
 4. For Postman: Supabase `POST /auth/v1/token?grant_type=password`, then `Authorization: Bearer <access_token>` on `/api/*`.
 
+### Seeded demo data (all R1–R6 flows testable)
+
+```bash
+cd backend
+npm run db:seed              # idempotent
+npm run db:seed -- --reset   # restore pristine demo state before a session / judge demo
+```
+
+Incident IDs, per-scenario purpose, and a step-by-step checklist: `docs/testing-guide.md`.
+
 ### Fixture loading & scenarios
 
 ```bash
@@ -80,6 +90,7 @@ Latest aggregate (post-audit fixes): backend **168 passed** / 8 skipped; fronten
 | `docs/api.md` | HTTP API reference |
 | `docs/requirement-traceability.md` | R1–R6 matrix |
 | `docs/scenario-testing.md` | A–H testing guide |
+| `docs/testing-guide.md` | Seeded Supabase data, IDs, manual test checklist |
 | `docs/final-audit.md` | Independent readiness assessment |
 | `docs/adr/` | Architecture Decision Records |
 | `docs/test-results.md` | Recorded scenario/control results |

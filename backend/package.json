@@ -18,7 +18,9 @@
     "test:architecture": "vitest run tests/architecture",
     "test:contracts": "vitest run tests/contracts",
     "test:integration": "vitest run tests/integration",
-    "db:migrate": "node scripts/apply-migration.js"
+    "db:migrate": "node scripts/apply-migration.js",
+    "db:migrate:002": "node scripts/apply-migration.js 002_autonomous_telemetry.sql",
+    "db:seed": "node scripts/seed-demo.js"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",

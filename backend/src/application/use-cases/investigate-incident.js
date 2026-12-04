@@ -57,9 +57,14 @@ export function createInvestigateIncident(deps) {
     }
 
     const windowEnd = input.windowEnd ?? deps.clock.nowIso();
+    // Default window opens 15 minutes before the incident was detected (not before
+    // "now"), so investigating an older incident still sees the evidence around it.
+    const detectedMs = Date.parse(incident.detectedAt);
+    const anchorMs = Number.isNaN(detectedMs)
+      ? Date.parse(windowEnd)
+      : Math.min(detectedMs, Date.parse(windowEnd));
     const windowStart =
-      input.windowStart ??
-      new Date(Date.parse(windowEnd) - 15 * 60_000).toISOString();
+      input.windowStart ?? new Date(anchorMs - 15 * 60_000).toISOString();
 
     const { bundle } = await correlate({
       runId: incident.runId,

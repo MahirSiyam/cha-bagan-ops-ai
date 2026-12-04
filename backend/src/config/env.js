@@ -5,6 +5,17 @@ const emptyToUndefined = z
   .optional()
   .transform((value) => (value && value.trim().length > 0 ? value.trim() : undefined));
 
+/** Boolean env flag with an explicit default (unset -> default, 'true'/'false' otherwise). */
+const flag = (defaultValue) =>
+  z
+    .string()
+    .optional()
+    .transform((value) =>
+      value == null || value.trim() === '' ? defaultValue : value.trim().toLowerCase() === 'true',
+    );
+
+const positiveInt = (defaultValue) => z.coerce.number().int().positive().default(defaultValue);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
@@ -50,6 +61,41 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === 'true'),
+  /** Autonomous telemetry pipeline (poll worker -> detection). */
+  TELEMETRY_QUERY_WINDOW_MS: positiveInt(60_000),
+  TELEMETRY_QUERY_OVERLAP_MS: z.coerce.number().int().nonnegative().default(5_000),
+  TELEMETRY_REQUEST_TIMEOUT_MS: positiveInt(10_000),
+  TELEMETRY_MAX_CATCHUP_MS: positiveInt(3_600_000),
+  TELEMETRY_STALE_MS: positiveInt(60_000),
+  TELEMETRY_BACKOFF_MAX_MS: positiveInt(300_000),
+  TELEMETRY_LEASE_TTL_MS: positiveInt(45_000),
+  TELEMETRY_SLI_BUCKET_MS: positiveInt(60_000),
+  TELEMETRY_POLL_SERVICE_IDS: emptyToUndefined,
+  TELEMETRY_POLL_RUN_ID: emptyToUndefined,
+  TELEMETRY_MAX_OBSERVATIONS_PER_POLL: positiveInt(500),
+  TELEMETRY_LOG_PAGE_LIMIT: positiveInt(1000),
+  TELEMETRY_LOG_MAX_PAGES: positiveInt(10),
+  /** Opt-in: allow an SLI from Loki request logs when Prometheus has no data (needs successes in logs). */
+  TELEMETRY_ALLOW_LOG_ONLY_SLI: flag(false),
+  AUTO_DETECTION_ENABLED: flag(true),
+  AUTO_DETECTION_MIN_ELIGIBLE_REQUESTS: positiveInt(1),
+  AUTO_INVESTIGATION_ENABLED: flag(true),
+  AUTO_PLAN_PROPOSAL_ENABLED: flag(false),
+  /** Telemetry schema contract (metric/label names). Defaults are documented, not assumed. */
+  PROM_REQUESTS_METRIC: z.string().default('http_requests_total'),
+  PROM_DURATION_METRIC: z.string().default('http_request_duration_seconds'),
+  PROM_LABEL_SERVICE: z.string().default('service'),
+  PROM_LABEL_STATUS: z.string().default('status_code'),
+  PROM_LABEL_ROUTE: z.string().default('route'),
+  PROM_LABEL_POD: z.string().default('pod'),
+  PROM_LABEL_VERSION: z.string().default('version'),
+  PROM_LABEL_CANARY: z.string().default('canary'),
+  PROM_LABEL_MESH_REJECTED: z.string().default('mesh_rejected'),
+  PROM_LABEL_TRAFFIC_SOURCE: z.string().default('traffic_source'),
+  PROM_LABEL_ATTEMPT: z.string().default('attempt'),
+  PROM_LABEL_RUN: emptyToUndefined,
+  LOKI_LABEL_SERVICE: z.string().default('service_name'),
+  LOKI_STATUS_FIELD: z.string().default('status_code'),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().default('http://127.0.0.1:4318'),
   OTEL_SDK_DISABLED: z
     .string()

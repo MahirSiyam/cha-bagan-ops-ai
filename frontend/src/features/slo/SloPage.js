@@ -167,6 +167,8 @@ function SloBody() {
       opsApi.replayFixture(token, {
         scenarioCode,
         serviceId: serviceId || undefined,
+        // SLO analysis page: do not open incidents as a side effect of viewing SLOs.
+        detect: false,
       }),
     onSuccess: async (data) => {
       const nextRunId = String(data.runId ?? '');

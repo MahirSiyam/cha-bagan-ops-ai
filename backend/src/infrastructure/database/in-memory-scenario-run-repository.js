@@ -24,6 +24,11 @@ export function createInMemoryScenarioRunRepository() {
       store.set(id, saved);
       return saved;
     },
+    async findLatestLive() {
+      const live = [...store.values()].filter((r) => r.source === 'LIVE' && r.status === 'RUNNING');
+      live.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+      return live[0] ?? null;
+    },
     async findById(id) {
       return store.get(id) ?? null;
     },

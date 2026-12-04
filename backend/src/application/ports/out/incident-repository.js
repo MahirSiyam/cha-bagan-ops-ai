@@ -23,6 +23,7 @@
  * @property {(incident: IncidentRecord) => Promise<IncidentRecord>} save
  * @property {(filter?: { runId?: string, status?: string, serviceId?: string }) => Promise<IncidentRecord[]>} list
  * @property {(runId: string, fingerprint: string) => Promise<IncidentRecord|null>} findOpenByFingerprint
+ * @property {(runId: string, fingerprint: string) => Promise<IncidentRecord|null>} [findLatestByFingerprint] newest incident (any status) for recurrence linking
  */
 
 export {};

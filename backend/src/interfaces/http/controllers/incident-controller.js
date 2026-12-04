@@ -52,6 +52,24 @@ export function createIncidentController(deps) {
      * @param {import('express').Request} req
      * @param {import('express').Response} res
      */
+    async detections(req, res) {
+      if (!deps.listIncidentDetections) {
+        res.status(503).json({
+          error: { code: 'DEPENDENCY_UNAVAILABLE', message: 'Incident detections are not available' },
+        });
+        return;
+      }
+      const incidentId = String(req.params.incidentId ?? '');
+      const detections = await deps.listIncidentDetections(incidentId, {
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      });
+      res.status(200).json({ incidentId, detections });
+    },
+
+    /**
+     * @param {import('express').Request} req
+     * @param {import('express').Response} res
+     */
     async investigate(req, res) {
       const incidentId = String(req.params.incidentId ?? '');
       const body = req.body ?? {};

@@ -14,6 +14,7 @@
  * @typedef {object} ScenarioRunRepository
  * @property {(run: Omit<ScenarioRun, 'id'|'startedAt'> & { id?: string, startedAt?: string }) => Promise<ScenarioRun>} create
  * @property {(id: string) => Promise<ScenarioRun|null>} findById
+ * @property {() => Promise<ScenarioRun|null>} [findLatestLive] newest RUNNING LIVE run (poll worker recovery after restart)
  * @property {(id: string, patch: Partial<Pick<ScenarioRun, 'status'|'endedAt'|'assumptions'>>) => Promise<ScenarioRun>} update
  */
 

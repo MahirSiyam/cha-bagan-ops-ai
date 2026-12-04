@@ -56,6 +56,19 @@ export function createSimulatedClusterAdapter(deps) {
         request.params.field ??
         defaultFieldForLadder(request.type),
     );
+    // ESCALATE is a human hand-off, not a cluster mutation: nothing to write.
+    if (request.type === 'ESCALATE' && !objectId) {
+      return {
+        actionId: request.actionId,
+        commandId: request.commandId,
+        status: options.compensate ? 'compensated' : 'executed',
+        message: 'Escalation recorded for human operators; no configuration mutated',
+        beforeState: null,
+        afterState: { escalated: true, target: request.target },
+        details: { mode: 'simulated', ladder: request.type, mutated: false },
+      };
+    }
+
     if (!request.runId || !objectId || !fieldPath) {
       throw new DomainError(
         'Simulated execution requires runId, objectId and fieldPath',

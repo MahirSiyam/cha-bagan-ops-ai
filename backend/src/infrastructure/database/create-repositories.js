@@ -19,6 +19,9 @@ import { createPgSafetyPolicyRepository } from './repositories/pg-safety-policy-
 import { createPgOutboxRepository } from './repositories/pg-outbox-repository.js';
 import { createPgSimulatedConfigRepository } from './repositories/pg-simulated-config-repository.js';
 import { createPgClosureRepository } from './repositories/pg-closure-repository.js';
+import { createPgConfigObjectRepository } from './repositories/pg-config-object-repository.js';
+import { createPgTelemetryPollStateRepository } from './repositories/pg-telemetry-poll-state-repository.js';
+import { createPgIncidentDetectionRepository } from './repositories/pg-incident-detection-repository.js';
 
 /**
  * @param {import('./sql.js').PgExecutor} executor
@@ -57,5 +60,8 @@ export function createRepositories(executor) {
     sloEvaluations: createPgSloEvaluationRepository(executor),
     outbox: createPgOutboxRepository(executor),
     simulatedConfig: createPgSimulatedConfigRepository(executor),
+    configObjects: createPgConfigObjectRepository(executor),
+    pollState: createPgTelemetryPollStateRepository(executor),
+    incidentDetections: createPgIncidentDetectionRepository(executor),
   };
 }

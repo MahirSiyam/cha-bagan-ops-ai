@@ -28,6 +28,17 @@ export function createPgIncidentRepository(executor) {
       return result.rows[0] ? mapIncident(result.rows[0]) : null;
     },
 
+    async findLatestByFingerprint(runId, fingerprint) {
+      const result = await query(
+        executor,
+        `select * from ops.incidents
+         where run_id = $1 and fingerprint = $2
+         order by detected_at desc limit 1`,
+        [runId, fingerprint],
+      );
+      return result.rows[0] ? mapIncident(result.rows[0]) : null;
+    },
+
     async list(filter = {}) {
       /** @type {unknown[]} */
       const params = [];

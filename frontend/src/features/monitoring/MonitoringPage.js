@@ -5,6 +5,7 @@ import { Panel } from '../../components/ui/Panel.js';
 import { StatePanel } from '../../components/ui/StatePanel.js';
 import { SeverityBadge, StatusBadge } from '../../components/ui/Badge.js';
 import { RequireAuth } from '../../components/auth/RequireAuth.js';
+import { LiveMonitoringPanel } from './LiveMonitoringPanel.js';
 import { useIncidents } from '../../hooks/useIncidents.js';
 import { formatTimestamp } from '../../lib/status.js';
 
@@ -62,6 +63,8 @@ function MonitoringBody() {
         title="Error Monitoring"
         description="Categorized incident streams with search, filters, and pagination. Categories come from recorded incident data."
       />
+
+      <LiveMonitoringPanel />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {counts.map((c) => (

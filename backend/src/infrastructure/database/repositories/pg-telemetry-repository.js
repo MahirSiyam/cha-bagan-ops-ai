@@ -44,6 +44,52 @@ export function createPgTelemetryRepository(executor) {
       });
     },
 
+    async appendObservations(observations) {
+      if (observations.length === 0) return { inserted: 0, duplicates: 0 };
+      return withPgErrorMapping(async () => {
+        // One statement per batch; (run_id, observation_key) conflicts are idempotent no-ops.
+        const payload = observations.map((o) => ({
+          run_id: o.runId,
+          observation_key: o.observationKey,
+          request_key: o.requestKey,
+          observed_at: o.observedAt,
+          service_id: o.serviceId,
+          route: o.route,
+          outcome: o.outcome,
+          status_code: o.statusCode,
+          attempt_number: o.attemptNumber,
+          is_canary: o.isCanary,
+          mesh_rejected: o.meshRejected,
+          on_edge_path: o.onEdgePath,
+          latency_ms: o.latencyMs,
+          trace_id: o.traceId,
+          raw: o.raw ?? {},
+        }));
+        const result = await query(
+          executor,
+          `insert into ops.request_observations (
+             run_id, observation_key, request_key, observed_at, service_id, route, outcome,
+             status_code, attempt_number, is_canary, mesh_rejected, on_edge_path, latency_ms,
+             trace_id, raw
+           )
+           select x.run_id, x.observation_key, x.request_key, x.observed_at, x.service_id,
+                  x.route, x.outcome, x.status_code, x.attempt_number, x.is_canary,
+                  x.mesh_rejected, x.on_edge_path, x.latency_ms, x.trace_id, x.raw
+           from jsonb_to_recordset($1::jsonb) as x(
+             run_id uuid, observation_key text, request_key text, observed_at timestamptz,
+             service_id text, route text, outcome text, status_code integer,
+             attempt_number integer, is_canary boolean, mesh_rejected boolean,
+             on_edge_path boolean, latency_ms numeric, trace_id text, raw jsonb
+           )
+           on conflict (run_id, observation_key) do nothing
+           returning id`,
+          [JSON.stringify(payload)],
+        );
+        const inserted = result.rowCount ?? result.rows.length;
+        return { inserted, duplicates: observations.length - inserted };
+      });
+    },
+
     async findByKey(runId, observationKey) {
       const result = await query(
         executor,

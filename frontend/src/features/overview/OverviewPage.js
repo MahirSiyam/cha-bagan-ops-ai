@@ -6,6 +6,7 @@ import { Panel } from '../../components/ui/Panel.js';
 import { StatePanel } from '../../components/ui/StatePanel.js';
 import { SeverityBadge, StatusBadge } from '../../components/ui/Badge.js';
 import { RequireAuth } from '../../components/auth/RequireAuth.js';
+import { LiveMonitoringPanel } from '../monitoring/LiveMonitoringPanel.js';
 import { useOperator } from '../../hooks/useOperator.js';
 import { opsApi } from '../../services/ops-api.js';
 import { ACTIVE_STATUSES, formatTimestamp } from '../../lib/status.js';
@@ -81,6 +82,8 @@ function OverviewBody() {
           />
         </div>
       ) : null}
+
+      <LiveMonitoringPanel />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricTile label="Active incidents" value={active.length} tone={active.length ? 'warn' : 'ok'} />

@@ -1,5 +1,9 @@
 /**
- * Apply supabase/migrations/001_initial_schema.sql via pg (backend only).
+ * Apply a supabase/migrations/*.sql file via pg (backend only).
+ *
+ * Default is 001_initial_schema.sql (unchanged behaviour). Additive migrations are
+ * idempotent and are applied by name:
+ *   npm run db:migrate -- 002_autonomous_telemetry.sql
  *
  * Usage:
  *   DATABASE_URL=postgresql://postgres.<ref>:<password>@aws-0-....pooler.supabase.com:5432/postgres \
@@ -15,9 +19,15 @@ import pg from 'pg';
 import '../src/load-env.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const migrationName = process.argv[2] ?? '001_initial_schema.sql';
+if (!/^[0-9]{3}_[a-z0-9_]+\.sql$/.test(migrationName)) {
+  console.error(`Invalid migration file name: ${migrationName}`);
+  process.exit(1);
+}
 const migrationPath = path.resolve(
   __dirname,
-  '../../supabase/migrations/001_initial_schema.sql',
+  '../../supabase/migrations',
+  migrationName,
 );
 
 const databaseUrl = process.env.DATABASE_URL;

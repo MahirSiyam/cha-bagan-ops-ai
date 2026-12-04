@@ -11,6 +11,15 @@ function authed(token, path, init = {}) {
 
 export const opsApi = {
   overview: (token) => authed(token, '/api/overview'),
+  pollStatus: (token, runId) =>
+    authed(
+      token,
+      runId
+        ? `/api/telemetry/poll/status?runId=${encodeURIComponent(runId)}`
+        : '/api/telemetry/poll/status',
+    ),
+  incidentDetections: (token, incidentId) =>
+    authed(token, `/api/incidents/${encodeURIComponent(incidentId)}/detections`),
   healthLive: () => apiFetch('/api/health/live'),
   healthReady: () => apiFetch('/api/health/ready'),
 

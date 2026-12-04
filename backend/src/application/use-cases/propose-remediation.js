@@ -17,6 +17,7 @@ import {
  *   evidence?: import('../ports/out/evidence-repository.js').EvidenceRepository | null,
  *   reasoning?: import('../ports/out/reasoning.js').Reasoning | null,
  *   audit?: import('../ports/out/audit-store.js').AuditStore | null,
+ *   configObjects?: import('../ports/out/config-object-repository.js').ConfigObjectRepository | null,
  *   clock: import('../ports/out/clock.js').Clock,
  * }} deps
  */
@@ -152,13 +153,15 @@ export function createProposeRemediation(deps) {
 
       for (const action of plan.actions) {
         const actionId = randomUUID();
+        const targetObjectId =
+          action.targetObjectId ?? (await resolveTargetObjectId(deps, action.target));
         const saved = await deps.remediation.appendAction({
           id: actionId,
           incidentId: action.incidentId,
           planId: plan.id,
           position: action.position,
           ladder: action.ladder,
-          targetObjectId: action.targetObjectId,
+          targetObjectId,
           target: action.target,
           arguments: {
             ...action.arguments,
@@ -242,6 +245,41 @@ export function createProposeRemediation(deps) {
       proposedAt: deps.clock.nowIso(),
     };
   };
+}
+
+const OBJECT_KIND_PREFERENCE = [
+  'DestinationRule',
+  'Deployment',
+  'Rollout',
+  'VirtualService',
+  'Service',
+];
+
+/**
+ * Bind an action to a concrete managed config object when the target is a known
+ * service. Deterministic (fixed kind preference); never invents an object id.
+ * The action digest is unaffected (it covers ladder, target and arguments only).
+ *
+ * @param {{ configObjects?: import('../ports/out/config-object-repository.js').ConfigObjectRepository | null }} deps
+ * @param {string} target
+ * @returns {Promise<string|null>}
+ */
+async function resolveTargetObjectId(deps, target) {
+  if (!deps.configObjects || !target) return null;
+  try {
+    const objects = await deps.configObjects.listByService(target);
+    if (objects.length === 0) return null;
+    const rank = (kind) => {
+      const idx = OBJECT_KIND_PREFERENCE.indexOf(kind);
+      return idx < 0 ? OBJECT_KIND_PREFERENCE.length : idx;
+    };
+    const [best] = [...objects].sort(
+      (a, b) => rank(a.kind) - rank(b.kind) || a.name.localeCompare(b.name),
+    );
+    return best.id;
+  } catch {
+    return null;
+  }
 }
 
 /**

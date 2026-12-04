@@ -18,6 +18,9 @@ import { evaluateSli } from './sli.engine.js';
  * @property {import('../policies/exclusion-specifications.js').ObservationLike[]} [observations]
  * @property {'REQUESTS'|'METRICS'} [source]
  * @property {import('./sli.engine.js').MetricWindowCounts} [metricCounts]
+ * @property {Record<number, import('./sli.engine.js').MetricWindowCounts>} [metricCountsByWindowSeconds]
+ *   per-window aggregate counts (key = window length in seconds). When present, each burn
+ *   window uses its own counts; a missing window is reported as zero eligible requests.
  * @property {Record<string, unknown>} [assumptions]
  * @property {number} [telemetrySpanSeconds] available contiguous telemetry coverage ending at evaluatedAt
  *
@@ -157,7 +160,11 @@ function evaluateWindow(input, windowSeconds, evaluatedAtMs, simulation) {
   const windowStart = new Date(evaluatedAtMs - windowSeconds * 1000).toISOString();
   const startMs = evaluatedAtMs - windowSeconds * 1000;
 
-  if (input.source === 'METRICS' || input.metricCounts) {
+  if (input.source === 'METRICS' || input.metricCounts || input.metricCountsByWindowSeconds) {
+    const perWindow = input.metricCountsByWindowSeconds;
+    const counts = perWindow
+      ? (perWindow[windowSeconds] ?? { observedCount: 0, successCount: 0, failureCount: 0 })
+      : input.metricCounts;
     return evaluateSli({
       serviceId: input.serviceId,
       windowStart,
@@ -165,7 +172,7 @@ function evaluateWindow(input, windowSeconds, evaluatedAtMs, simulation) {
       objective: input.objective,
       exclusionRules: input.exclusionRules,
       source: 'METRICS',
-      metricCounts: input.metricCounts,
+      metricCounts: counts,
       assumptions: {
         ...(input.assumptions ?? {}),
         ...(simulation ? { simulatedWindowSeconds: windowSeconds } : {}),

@@ -21,6 +21,20 @@ export function createInMemoryTelemetryRepository() {
       store.set(key, saved);
       return saved;
     },
+    async appendObservations(observations) {
+      let inserted = 0;
+      let duplicates = 0;
+      for (const observation of observations) {
+        try {
+          await this.appendObservation(observation);
+          inserted += 1;
+        } catch (error) {
+          if (error instanceof ConflictError) duplicates += 1;
+          else throw error;
+        }
+      }
+      return { inserted, duplicates };
+    },
     async findByKey(runId, observationKey) {
       return store.get(`${runId}::${observationKey}`) ?? null;
     },

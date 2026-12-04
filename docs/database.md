@@ -56,3 +56,13 @@ Permissions: `domain/policies/role-permissions.js` (`CLOSE_INCIDENT`, `EXECUTE_R
 1. Ensure `DATABASE_URL` points at the target project.
 2. `npm run db:migrate` from `backend/`.
 3. Confirm readiness: `GET /api/health/ready` reports ops schema present.
+
+### Migration 002 — autonomous telemetry (additive, idempotent)
+
+`npm run db:migrate:002` (from `backend/`) applies `supabase/migrations/002_autonomous_telemetry.sql`
+(`create … if not exists`, `add column if not exists`; nothing is dropped or rewritten, so it is
+safe to re-run). It adds `telemetry_poll_checkpoints`, `telemetry_poll_executions`,
+`telemetry_source_health`, `worker_leases`, `incident_detections`, the nullable `bucket_key`
+columns with partial unique indexes on the SLI / burn / error-budget tables, and read indexes.
+Row-level security is enabled and browser roles have no grants. Details and the retention policy
+(no automatic deletion): `docs/telemetry-architecture.md`.

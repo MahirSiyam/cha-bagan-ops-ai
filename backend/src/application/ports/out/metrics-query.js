@@ -17,8 +17,23 @@
  * @property {string} metricName
  * @property {MetricSample[]} samples
  *
+ * @typedef {object} AggregateQueryRequest
+ * @property {string} service
+ * @property {string} to                 evaluation instant (ISO)
+ * @property {number} windowSeconds      look-back window the counts cover
+ * @property {string} [runId]            optional run label filter (when the metric carries one)
+ *
+ * @typedef {object} SourceHealth
+ * @property {'UP'|'DOWN'} status
+ * @property {number} latencyMs
+ * @property {string|null} error
+ *
  * @typedef {object} MetricsQuery
  * @property {(request: MetricsQueryRequest) => Promise<MetricsQueryResult>} query
+ * @property {(request: AggregateQueryRequest) => Promise<import('../../../domain/engines/aggregate-telemetry.engine.js').ServiceAggregate>} [queryAggregate]
+ *   live adapters only: aggregate request counts per label set (never individual requests)
+ * @property {(serviceIds?: string[]) => Promise<string>} [explain] reserved
+ * @property {() => Promise<SourceHealth>} [health]
  */
 
 export {};

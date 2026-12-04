@@ -171,6 +171,7 @@ export function createCollectObservations(deps) {
     const changes = await safeQuery('changes', () =>
       deps.changeEvent.listChanges({
         service: input.serviceId,
+        runId: input.runId,
         from: input.from,
         to: input.to,
       }),
@@ -209,27 +210,51 @@ export function createCollectObservations(deps) {
       }
     }
 
+    // Normalize first (anti-corruption), then persist. A bulk append is used when the
+    // repository supports it so large telemetry batches do not cost one round trip each.
+    /** @type {Array<ReturnType<typeof normalizeRequestObservation>>} */
+    const normalizedBatch = [];
     for (const raw of input.observations ?? []) {
       try {
-        const normalized = normalizeRequestObservation(raw, { knownServiceIds });
+        normalizedBatch.push(normalizeRequestObservation(raw, { knownServiceIds }));
+      } catch (error) {
+        if (
+          error instanceof DomainError &&
+          (error.code === 'UNKNOWN_SERVICE' || error.code === 'MALFORMED_TELEMETRY')
+        ) {
+          warnings.push(error.message);
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    const toRecord = (/** @type {ReturnType<typeof normalizeRequestObservation>} */ normalized) => ({
+      runId: input.runId,
+      observationKey: normalized.observationKey,
+      requestKey: normalized.requestKey,
+      observedAt: normalized.observedAt,
+      serviceId: normalized.serviceId,
+      route: normalized.route,
+      outcome: normalized.outcome,
+      statusCode: normalized.statusCode,
+      attemptNumber: normalized.attemptNumber,
+      isCanary: normalized.isCanary,
+      meshRejected: normalized.meshRejected,
+      onEdgePath: normalized.onEdgePath,
+      latencyMs: normalized.latencyMs,
+      traceId: normalized.traceId,
+      raw: normalized.raw,
+    });
+
+    if (normalizedBatch.length > 0 && typeof deps.telemetry.appendObservations === 'function') {
+      const result = await deps.telemetry.appendObservations(normalizedBatch.map(toRecord));
+      observationsStored += result.inserted;
+      duplicatesSkipped += result.duplicates;
+    } else {
+      for (const normalized of normalizedBatch) {
         try {
-          await deps.telemetry.appendObservation({
-            runId: input.runId,
-            observationKey: normalized.observationKey,
-            requestKey: normalized.requestKey,
-            observedAt: normalized.observedAt,
-            serviceId: normalized.serviceId,
-            route: normalized.route,
-            outcome: normalized.outcome,
-            statusCode: normalized.statusCode,
-            attemptNumber: normalized.attemptNumber,
-            isCanary: normalized.isCanary,
-            meshRejected: normalized.meshRejected,
-            onEdgePath: normalized.onEdgePath,
-            latencyMs: normalized.latencyMs,
-            traceId: normalized.traceId,
-            raw: normalized.raw,
-          });
+          await deps.telemetry.appendObservation(toRecord(normalized));
           observationsStored += 1;
         } catch (error) {
           if (error instanceof ConflictError) {
@@ -238,16 +263,6 @@ export function createCollectObservations(deps) {
             throw error;
           }
         }
-      } catch (error) {
-        if (error instanceof DomainError && error.code === 'UNKNOWN_SERVICE') {
-          warnings.push(error.message);
-          continue;
-        }
-        if (error instanceof DomainError && error.code === 'MALFORMED_TELEMETRY') {
-          warnings.push(error.message);
-          continue;
-        }
-        throw error;
       }
     }
 

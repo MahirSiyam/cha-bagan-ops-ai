@@ -7,6 +7,7 @@ import { Router } from 'express';
  *     collect: Function,
  *     retrieve: Function,
  *     replay: Function,
+ *     pollStatus?: Function,
  *   },
  * }} deps
  */
@@ -16,6 +17,9 @@ export function createTelemetryRouter(deps) {
 
   router.post('/collect', (req, res, next) => {
     Promise.resolve(deps.telemetryController.collect(req, res)).catch(next);
+  });
+  router.get('/poll/status', (req, res, next) => {
+    Promise.resolve(deps.telemetryController.pollStatus(req, res)).catch(next);
   });
   router.get('/runs/:runId/evidence', (req, res, next) => {
     Promise.resolve(deps.telemetryController.retrieve(req, res)).catch(next);
