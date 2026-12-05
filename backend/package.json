@@ -21,6 +21,8 @@
     "db:migrate": "node scripts/apply-migration.js",
     "db:migrate:002": "node scripts/apply-migration.js 002_autonomous_telemetry.sql",
     "db:migrate:003": "node scripts/apply-migration.js 003_r7_telemetry_collection.sql",
+    "db:migrate:004": "node scripts/apply-migration.js 004_r8_advanced_slo.sql",
+    "db:migrate:005": "node scripts/apply-migration.js 005_r9_evidence_correlation.sql",
     "db:seed": "node scripts/seed-demo.js"
   },
   "dependencies": {

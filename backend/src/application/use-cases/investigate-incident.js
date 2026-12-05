@@ -22,6 +22,7 @@ import { createValidateAttribution } from './validate-attribution.js';
  *   changeEvent?: import('../ports/out/change-event.js').ChangeEvent | null,
  *   audit?: import('../ports/out/audit-store.js').AuditStore | null,
  *   clock: import('../ports/out/clock.js').Clock,
+ *   runEvidenceCorrelation?: ((input: any) => Promise<any>) | null,
  * }} deps
  */
 export function createInvestigateIncident(deps) {
@@ -66,14 +67,35 @@ export function createInvestigateIncident(deps) {
     const windowStart =
       input.windowStart ?? new Date(anchorMs - 15 * 60_000).toISOString();
 
-    const { bundle } = await correlate({
-      runId: incident.runId,
-      serviceId: incident.serviceId,
-      windowStart,
-      windowEnd,
-      requestKey: input.requestKey,
-      traceId: input.traceId,
-    });
+    // R9: build a persisted evidence investigation between observation and attribution.
+    // Soft-fail to legacy correlateEvidence so R1–R8 remain functional if R9 store is unavailable.
+    /** @type {any} */
+    let r9Result = null;
+    if (deps.runEvidenceCorrelation) {
+      try {
+        r9Result = await deps.runEvidenceCorrelation({
+          incidentId: incident.id,
+          windowStart,
+          windowEnd,
+          requestIds: input.requestKey ? [input.requestKey] : undefined,
+          traceIds: input.traceId ? [input.traceId] : undefined,
+          anomalyType: incident.category,
+        });
+      } catch {
+        r9Result = null;
+      }
+    }
+
+    const { bundle } = r9Result?.legacyBundle
+      ? { bundle: r9Result.legacyBundle }
+      : await correlate({
+          runId: incident.runId,
+          serviceId: incident.serviceId,
+          windowStart,
+          windowEnd,
+          requestKey: input.requestKey,
+          traceId: input.traceId,
+        });
 
     const analysisId = randomUUID();
     const startedAt = deps.clock.nowIso();

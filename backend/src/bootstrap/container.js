@@ -96,8 +96,14 @@ import { createCalculateErrorBudget } from '../application/use-cases/calculate-e
 import { createDetectAnomaly } from '../application/use-cases/detect-anomaly.js';
 import { createUpdateSloConfiguration } from '../application/use-cases/update-slo-configuration.js';
 import { createCorrelateEvidence } from '../application/use-cases/correlate-evidence.js';
+import { createRunEvidenceCorrelation } from '../application/use-cases/run-evidence-correlation.js';
+import { createRetrieveEvidenceInvestigation } from '../application/use-cases/retrieve-evidence-investigation.js';
 import { createValidateAttribution } from '../application/use-cases/validate-attribution.js';
 import { createInvestigateIncident } from '../application/use-cases/investigate-incident.js';
+import { createInMemoryEvidenceInvestigationRepository } from '../infrastructure/database/in-memory-evidence-investigation-repository.js';
+import { createQueryUiLinkBuilder } from '../infrastructure/telemetry/query-ui-links.js';
+import { createCircuitBreaker } from '../infrastructure/resilience/circuit-breaker.js';
+import { createEvidenceCorrelationController } from '../interfaces/http/controllers/evidence-correlation-controller.js';
 import { createReviewAttribution } from '../application/use-cases/review-attribution.js';
 import { createAssessBlastRadius } from '../application/use-cases/assess-blast-radius.js';
 import { createDetermineSeverity } from '../application/use-cases/determine-severity.js';
@@ -416,6 +422,68 @@ export function createContainer(envSource = process.env) {
     telemetry: ports.telemetry,
     changeEvent: ports.changeEvent,
   });
+
+  const evidenceInvestigations =
+    dbRepos?.evidenceInvestigations ??
+    createInMemoryEvidenceInvestigationRepository();
+  ports.evidenceInvestigations = evidenceInvestigations;
+
+  const buildQueryUiLink = createQueryUiLinkBuilder({
+    prometheusUrl: env.PROMETHEUS_URL,
+    lokiUrl: env.LOKI_URL,
+    tempoUrl: env.TEMPO_URL,
+    grafanaUrl: env.GRAFANA_URL,
+  });
+
+  const runEvidenceCorrelation = createRunEvidenceCorrelation({
+    incidents: ports.incidents,
+    evidence: ports.evidence,
+    investigations: evidenceInvestigations,
+    metricsQuery: ports.metricsQuery,
+    logQuery: ports.logQuery,
+    traceQuery: ports.traceQuery,
+    changeEvent: ports.changeEvent,
+    telemetry: ports.telemetry,
+    services: ports.services,
+    audit: ports.audit,
+    outbox: ports.outbox,
+    clock,
+    buildQueryUiLink,
+    budgetConfig: {
+      maxQueriesPerIncident: env.EVIDENCE_MAX_QUERIES_PER_INCIDENT,
+      maxConcurrentQueries: env.EVIDENCE_MAX_CONCURRENT_QUERIES,
+      maxReturnedRecords: env.EVIDENCE_MAX_RETURNED_RECORDS,
+      maxLookbackMs: env.EVIDENCE_MAX_LOOKBACK_MS,
+      queryTimeoutMs: env.EVIDENCE_QUERY_TIMEOUT_MS,
+      maxInvestigationDurationMs: env.EVIDENCE_MAX_INVESTIGATION_MS,
+      maxRetryAttempts: env.TELEMETRY_RETRY_MAX,
+      maxGraphNodes: env.EVIDENCE_MAX_GRAPH_NODES,
+      maxGraphEdges: env.EVIDENCE_MAX_GRAPH_EDGES,
+    },
+    metricNames: {
+      requests: env.PROM_REQUESTS_METRIC,
+      duration: env.PROM_DURATION_METRIC,
+    },
+    circuitBreakers: {
+      metrics: createCircuitBreaker({
+        failureThreshold: env.LLM_CIRCUIT_FAILURE_THRESHOLD,
+        resetMs: env.LLM_CIRCUIT_RESET_MS,
+      }),
+      logs: createCircuitBreaker({
+        failureThreshold: env.LLM_CIRCUIT_FAILURE_THRESHOLD,
+        resetMs: env.LLM_CIRCUIT_RESET_MS,
+      }),
+      traces: createCircuitBreaker({
+        failureThreshold: env.LLM_CIRCUIT_FAILURE_THRESHOLD,
+        resetMs: env.LLM_CIRCUIT_RESET_MS,
+      }),
+    },
+  });
+  const retrieveEvidenceInvestigation = createRetrieveEvidenceInvestigation({
+    investigations: evidenceInvestigations,
+    evidence: ports.evidence,
+  });
+
   const validateAttribution = createValidateAttribution();
   const investigateIncident = createInvestigateIncident({
     incidents: ports.incidents,
@@ -427,6 +495,7 @@ export function createContainer(envSource = process.env) {
     changeEvent: ports.changeEvent,
     audit: ports.audit,
     clock,
+    runEvidenceCorrelation,
   });
   const reviewAttribution = createReviewAttribution({
     attributions: ports.attributions,
@@ -805,6 +874,11 @@ export function createContainer(envSource = process.env) {
 
   const meshController = createMeshController({ getMeshTopology });
 
+  const evidenceCorrelationController = createEvidenceCorrelationController({
+    runEvidenceCorrelation,
+    retrieveEvidenceInvestigation,
+  });
+
   const requireAuth = createRequireAuth({ resolveAuthenticatedOperator });
 
   const useCases = {
@@ -832,6 +906,8 @@ export function createContainer(envSource = process.env) {
     evaluateHistoricalSlo,
     exportSloConfiguration,
     correlateEvidence,
+    runEvidenceCorrelation,
+    retrieveEvidenceInvestigation,
     validateAttribution,
     investigateIncident,
     reviewAttribution,
@@ -871,6 +947,7 @@ export function createContainer(envSource = process.env) {
     advancedSloController,
     overviewController,
     meshController,
+    evidenceCorrelationController,
     requireAuth,
     async dispose() {
       if (pool) {

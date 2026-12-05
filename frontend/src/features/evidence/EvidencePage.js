@@ -8,6 +8,7 @@ import { RequireAuth } from '../../components/auth/RequireAuth.js';
 import { useOperator } from '../../hooks/useOperator.js';
 import { opsApi } from '../../services/ops-api.js';
 import { formatTimestamp } from '../../lib/status.js';
+import { EvidenceCorrelationPanel } from './EvidenceCorrelationPanel.js';
 
 /** Match ops.evidence_kind enum from the API / DB. */
 const KINDS = [
@@ -87,6 +88,8 @@ function EvidenceBody() {
   const [serviceId, setServiceId] = useState('');
   const [submittedRunId, setSubmittedRunId] = useState('');
 
+  const incidentIdFromQuery = searchParams.get('incidentId') ?? '';
+
   useEffect(() => {
     const fromQuery = searchParams.get('runId');
     if (fromQuery) {
@@ -125,8 +128,14 @@ function EvidenceBody() {
     <div>
       <PageHeader
         title="Evidence Explorer"
-        description="Loads evidence and observations from GET /api/telemetry/runs/:runId/evidence — Express / DB only."
+        description="Run-scoped evidence from telemetry APIs, plus R9 incident correlation (queries, graph, gaps)."
       />
+
+      {incidentIdFromQuery ? (
+        <div className="mb-4">
+          <EvidenceCorrelationPanel token={token} incidentId={incidentIdFromQuery} />
+        </div>
+      ) : null}
 
       <Panel className="mb-4" title="Query">
         <div className="grid gap-3 md:grid-cols-4">

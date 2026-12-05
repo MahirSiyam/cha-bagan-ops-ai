@@ -22,7 +22,7 @@
  * @typedef {object} EvidenceRepository
  * @property {(record: Omit<EvidenceRecord, 'id'|'createdAt'> & { id?: string, createdAt?: string }) => Promise<EvidenceRecord>} append
  * @property {(id: string) => Promise<EvidenceRecord|null>} findById
- * @property {(runId: string, filter?: { kind?: string, serviceId?: string }) => Promise<EvidenceRecord[]>} listByRun
+ * @property {(runId: string, filter?: { kind?: string, serviceId?: string, from?: string, to?: string, limit?: number }) => Promise<EvidenceRecord[]>} listByRun
  */
 
 export {};

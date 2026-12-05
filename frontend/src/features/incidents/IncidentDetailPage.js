@@ -10,6 +10,7 @@ import { useOperator } from '../../hooks/useOperator.js';
 import { formatTimestamp } from '../../lib/status.js';
 import { opsApi } from '../../services/ops-api.js';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { EvidenceCorrelationPanel } from '../evidence/EvidenceCorrelationPanel.js';
 
 export function IncidentDetailPage() {
   return (
@@ -135,6 +136,10 @@ function IncidentDetailBody() {
           <StatePanel variant="error" message={actionError} />
         </div>
       ) : null}
+
+      <div className="mb-4">
+        <EvidenceCorrelationPanel token={token} incidentId={incident.id} />
+      </div>
 
       <div className="mb-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
         <button

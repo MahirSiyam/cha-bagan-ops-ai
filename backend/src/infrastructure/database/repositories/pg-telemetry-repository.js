@@ -101,20 +101,34 @@ export function createPgTelemetryRepository(executor) {
     },
 
     async listByRun(runId, filter = {}) {
+      /** @type {unknown[]} */
+      const params = [runId];
+      const clauses = ['run_id = $1'];
       if (filter.serviceId) {
-        const result = await query(
-          executor,
-          `select * from ops.request_observations
-           where run_id = $1 and service_id = $2
-           order by observed_at`,
-          [runId, filter.serviceId],
-        );
-        return result.rows.map(mapObservation);
+        params.push(filter.serviceId);
+        clauses.push(`service_id = $${params.length}`);
       }
+      if (filter.from) {
+        params.push(filter.from);
+        clauses.push(`observed_at >= $${params.length}::timestamptz`);
+      }
+      if (filter.to) {
+        params.push(filter.to);
+        clauses.push(`observed_at <= $${params.length}::timestamptz`);
+      }
+      // Default cap — unbounded loads on live poll runs hang correlate (100k+ rows).
+      const limitRaw = Number(filter.limit);
+      const limit =
+        Number.isFinite(limitRaw) && limitRaw > 0
+          ? Math.min(limitRaw, 2000)
+          : 500;
       const result = await query(
         executor,
-        `select * from ops.request_observations where run_id = $1 order by observed_at`,
-        [runId],
+        `select * from ops.request_observations
+         where ${clauses.join(' and ')}
+         order by observed_at desc
+         limit ${limit}`,
+        params,
       );
       return result.rows.map(mapObservation);
     },

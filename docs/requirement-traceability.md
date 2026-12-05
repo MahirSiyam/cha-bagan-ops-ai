@@ -1,8 +1,8 @@
 # Requirement traceability — R1–R6
 
 **Legend:** Implemented · Partial · Missing  
-**Out of scope for completion claims beyond documented phases:** R8–R17 — extensible only.
-**R7** is implemented (see `docs/r7-telemetry-collection.md`).
+**Out of scope for completion claims beyond documented phases:** R10–R17 — extensible only.
+**R7–R9** are implemented (see `docs/r7-telemetry-collection.md`, `docs/r8-advanced-slo-evaluation.md`, `docs/r9-evidence-correlation.md`).
 
 ---
 
@@ -17,7 +17,9 @@
 | R5 Execute / outbox / worker | **Implemented** | Simulated cluster only |
 | R6 Verify / close / lifecycle | **Implemented** | No browser e2e |
 | R7 OTel collection / quality | **Implemented** | Live 90s outage is operator drill; CI uses probes/fakes |
-| R8–R17 | **Missing** | Extensible only |
+| R8 Advanced SLO / merchants | **Implemented** | See `docs/r8-advanced-slo-evaluation.md` |
+| R9 Evidence correlation | **Implemented** | See `docs/r9-evidence-correlation.md` |
+| R10–R17 | **Missing** | Extensible only |
 
 ---
 
@@ -114,7 +116,27 @@
 | Docs | `docs/r7-telemetry-collection.md` |
 | Tests | `tests/unit/r7-*.test.js` + architecture suite |
 
-## R8–R17
+## R8 — Advanced SLO
+
+| Artifact | Location |
+|----------|----------|
+| Docs | `docs/r8-advanced-slo-evaluation.md` |
+| DB | `004_r8_advanced_slo.sql` |
+| API | `/api/v1/slo`, `/api/v1/merchants`, `/api/v1/alerts` |
+
+## R9 — Evidence correlation
+
+| Artifact | Location |
+|----------|----------|
+| Domain | `evidence-correlation-strategies`, `evidence-graph`, `orphan-client-span`, `evidence-completeness`, query budget / label policies |
+| Use cases | `run-evidence-correlation`, `retrieve-evidence-investigation` |
+| DB | `005_r9_evidence_correlation.sql` |
+| API | `/api/v1/incidents/:id/correlate`, `/api/v1/incidents/:id/evidence/*`, `/api/v1/evidence/*` |
+| Frontend | `EvidenceCorrelationPanel`, Incident detail + Evidence Explorer |
+| Docs | `docs/r9-evidence-correlation.md` |
+| Tests | `tests/unit/r9-evidence-correlation.test.js` |
+
+## R10–R17
 
 | Item | Status |
 |------|--------|

@@ -34,10 +34,19 @@ export function errorHandler(error, _req, res, next) {
   const message =
     error instanceof Error ? error.message : 'Internal server error';
 
+  const code =
+    typeof error === 'object' && error && 'code' in error && error.code
+      ? String(/** @type {{ code?: unknown }} */ (error).code)
+      : status === 500
+        ? 'INTERNAL_ERROR'
+        : 'REQUEST_ERROR';
+
   res.status(status >= 400 && status < 600 ? status : 500).json({
     error: {
-      code: status === 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR',
-      message: status === 500 ? 'Internal server error' : message,
+      code,
+      // Surface real messages for operator-facing investigation failures (502) and 4xx.
+      message:
+        status === 500 ? 'Internal server error' : message,
     },
   });
 }

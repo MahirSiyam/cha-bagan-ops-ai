@@ -9,6 +9,7 @@ import { createAdvancedSloRouter } from './routes/advanced-slo-routes.js';
 import { createOverviewRouter } from './routes/overview-routes.js';
 import { createMeshRouter } from './routes/mesh-routes.js';
 import { createTelemetryHealthRouter } from './routes/telemetry-health-routes.js';
+import { createEvidenceCorrelationRouter } from './routes/evidence-correlation-routes.js';
 
 /**
  * @param {object} deps
@@ -79,6 +80,16 @@ export function createApiRouter(deps) {
       createAdvancedSloRouter({
         requireAuth: deps.requireAuth,
         advancedSloController: deps.advancedSloController,
+      }),
+    );
+  }
+
+  if (deps.evidenceCorrelationController) {
+    router.use(
+      '/v1',
+      createEvidenceCorrelationRouter({
+        requireAuth: deps.requireAuth,
+        evidenceCorrelationController: deps.evidenceCorrelationController,
       }),
     );
   }

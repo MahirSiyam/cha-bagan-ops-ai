@@ -204,6 +204,34 @@ export const opsApi = {
     );
   },
 
+  /** R9 — query-driven evidence correlation for an incident. */
+  correlateIncidentEvidence: (token, incidentId, body = {}) =>
+    authed(token, `/api/v1/incidents/${encodeURIComponent(incidentId)}/correlate`, {
+      method: 'POST',
+      body,
+    }),
+
+  getIncidentEvidenceSummary: (token, incidentId) =>
+    authed(token, `/api/v1/incidents/${encodeURIComponent(incidentId)}/evidence`),
+
+  getIncidentEvidenceGraph: (token, incidentId) =>
+    authed(token, `/api/v1/incidents/${encodeURIComponent(incidentId)}/evidence/graph`),
+
+  getIncidentEvidenceGaps: (token, incidentId) =>
+    authed(token, `/api/v1/incidents/${encodeURIComponent(incidentId)}/evidence/gaps`),
+
+  getIncidentEvidenceBundles: (token, incidentId) =>
+    authed(token, `/api/v1/incidents/${encodeURIComponent(incidentId)}/evidence/bundles`),
+
+  getIncidentEvidenceQueries: (token, incidentId) =>
+    authed(token, `/api/v1/incidents/${encodeURIComponent(incidentId)}/evidence/queries`),
+
+  getEvidenceQuery: (token, queryId) =>
+    authed(token, `/api/v1/evidence/queries/${encodeURIComponent(queryId)}`),
+
+  getEvidenceProvenance: (token, evidenceId) =>
+    authed(token, `/api/v1/evidence/${encodeURIComponent(evidenceId)}/provenance`),
+
   collectObservations: (token, body) =>
     authed(token, '/api/telemetry/collect', { method: 'POST', body }),
 

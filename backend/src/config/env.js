@@ -135,6 +135,17 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(900_000),
+  /** Optional Grafana Explore base for evidence query UI links (R9). */
+  GRAFANA_URL: emptyToUndefined,
+  /** R9 evidence investigation query budgets */
+  EVIDENCE_MAX_QUERIES_PER_INCIDENT: positiveInt(24),
+  EVIDENCE_MAX_CONCURRENT_QUERIES: positiveInt(4),
+  EVIDENCE_MAX_RETURNED_RECORDS: positiveInt(500),
+  EVIDENCE_MAX_LOOKBACK_MS: positiveInt(3_600_000),
+  EVIDENCE_QUERY_TIMEOUT_MS: positiveInt(2_500),
+  EVIDENCE_MAX_INVESTIGATION_MS: positiveInt(300_000),
+  EVIDENCE_MAX_GRAPH_NODES: positiveInt(500),
+  EVIDENCE_MAX_GRAPH_EDGES: positiveInt(1_000),
 });
 
 /**

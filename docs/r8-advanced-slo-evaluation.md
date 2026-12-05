@@ -15,7 +15,7 @@ Extends the R1 SLO evaluation engine (does **not** replace it) with:
 - OpenSLO export
 - `/api/v1/slo`, `/api/v1/merchants`, `/api/v1/alerts`
 
-R9+ is **not** implemented.
+R9 evidence correlation is documented in `docs/r9-evidence-correlation.md`. R10+ is **not** implemented.
 
 ## Architecture
 

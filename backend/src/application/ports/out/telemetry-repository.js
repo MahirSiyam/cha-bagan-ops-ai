@@ -24,7 +24,7 @@
  * @property {(observations: Array<Omit<RequestObservation, 'id'>>) => Promise<{ inserted: number, duplicates: number }>} [appendObservations]
  *   optional bulk append; rows whose (runId, observationKey) already exist count as duplicates
  * @property {(runId: string, observationKey: string) => Promise<RequestObservation|null>} findByKey
- * @property {(runId: string, filter?: { serviceId?: string }) => Promise<RequestObservation[]>} listByRun
+ * @property {(runId: string, filter?: { serviceId?: string, from?: string, to?: string, limit?: number }) => Promise<RequestObservation[]>} listByRun
  */
 
 export {};

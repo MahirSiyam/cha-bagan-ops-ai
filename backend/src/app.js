@@ -49,6 +49,7 @@ export function createApp(container) {
       remediationController: container.remediationController,
       sloController: container.sloController,
       advancedSloController: container.advancedSloController,
+      evidenceCorrelationController: container.evidenceCorrelationController,
       overviewController: container.overviewController,
       meshController: container.meshController,
     }),
