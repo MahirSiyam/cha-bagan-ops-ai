@@ -23,6 +23,38 @@ export const opsApi = {
   healthLive: () => apiFetch('/api/health/live'),
   healthReady: () => apiFetch('/api/health/ready'),
 
+  telemetryHealth: (token) => authed(token, '/api/v1/telemetry/health'),
+  telemetrySources: (token) => authed(token, '/api/v1/telemetry/sources'),
+  telemetryQuality: (token) => authed(token, '/api/v1/telemetry/quality'),
+  telemetryGaps: (token, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.runId) q.set('runId', params.runId);
+    if (params.source) q.set('source', params.source);
+    if (params.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return authed(token, `/api/v1/telemetry/gaps${qs ? `?${qs}` : ''}`);
+  },
+  telemetryCollectionRuns: (token, limit) =>
+    authed(
+      token,
+      limit
+        ? `/api/v1/telemetry/collection-runs?limit=${encodeURIComponent(String(limit))}`
+        : '/api/v1/telemetry/collection-runs',
+    ),
+  telemetryQualityEvents: (token, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.code) q.set('code', params.code);
+    if (params.runId) q.set('runId', params.runId);
+    if (params.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return authed(token, `/api/v1/telemetry/quality-events${qs ? `?${qs}` : ''}`);
+  },
+  telemetryInjectFault: (token, fault, body = {}) =>
+    authed(token, `/api/v1/telemetry/faults/${encodeURIComponent(fault)}`, {
+      method: 'POST',
+      body,
+    }),
+
   me: (token) => authed(token, '/api/directory/me'),
   services: (token) => authed(token, '/api/directory/services'),
   sloConfigs: (token, serviceId) =>

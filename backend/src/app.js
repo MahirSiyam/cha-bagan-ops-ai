@@ -44,6 +44,7 @@ export function createApp(container) {
       requireAuth: container.requireAuth,
       directoryController: container.directoryController,
       telemetryController: container.telemetryController,
+      telemetryHealthController: container.telemetryHealthController,
       incidentController: container.incidentController,
       remediationController: container.remediationController,
       sloController: container.sloController,

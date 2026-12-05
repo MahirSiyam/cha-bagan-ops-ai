@@ -17,6 +17,7 @@ describe('navigation', () => {
       '/audit',
       '/simulation',
       '/settings',
+      '/telemetry-health',
     ]) {
       expect(paths).toContain(required);
     }

@@ -15,6 +15,7 @@ import { AuditPage } from '../features/audit/AuditPage.js';
 import { SimulationPage } from '../features/simulation/SimulationPage.js';
 import { SettingsPage } from '../features/settings/SettingsPage.js';
 import { HealthPage } from '../features/health/HealthPage.js';
+import { TelemetryHealthPage } from '../features/telemetry/TelemetryHealthPage.js';
 import { LoginPage } from '../features/auth/LoginPage.js';
 
 const queryClient = new QueryClient({
@@ -46,6 +47,7 @@ export function App() {
             <Route path="audit" element={<AuditPage />} />
             <Route path="simulation" element={<SimulationPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="telemetry-health" element={<TelemetryHealthPage />} />
             <Route path="health" element={<HealthPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="directory" element={<Navigate to="/settings" replace />} />

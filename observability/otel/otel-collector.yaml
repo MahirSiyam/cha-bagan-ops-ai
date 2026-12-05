@@ -1,3 +1,15 @@
+# CHA-BAGAN OPS AI — OpenTelemetry Collector (contrib 0.114.x)
+# Pipelines: metrics / logs / traces. Tail sampling applies to traces only.
+# Prometheus receiver scrapes the demo fleet; Prometheus *server* scrapes this
+# collector's exporter (:8889). Do not scrape :8889 from the receiver (recursion).
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+    path: /
+  zpages:
+    endpoint: 0.0.0.0:55679
+
 receivers:
   otlp:
     protocols:
@@ -6,39 +18,118 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
+  # Scrape instrumented / demo services. Never target the collector prometheus exporter.
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: kolapata-demo-fleet
+          scrape_interval: 15s
+          static_configs:
+            - targets: ['host.docker.internal:9101']
+              labels:
+                scrape_source: demo-emitter
+
 processors:
+  memory_limiter:
+    check_interval: 2s
+    limit_mib: 512
+    spike_limit_mib: 128
+
   batch:
     timeout: 5s
     send_batch_size: 512
-  memory_limiter:
-    check_interval: 2s
-    limit_mib: 400
+    send_batch_max_size: 1024
+
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: local
+        action: upsert
+      - key: cha_bagan.pipeline
+        value: r7-otel
+        action: upsert
+
+  # Normalize common HTTP / service attributes; keep originals when ambiguous.
+  transform/metrics:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements:
+          - set(attributes["service.name"], attributes["service"]) where attributes["service.name"] == nil and attributes["service"] != nil
+          - set(attributes["service.instance.id"], attributes["pod"]) where attributes["service.instance.id"] == nil and attributes["pod"] != nil
+
+  transform/traces:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - set(attributes["service.name"], attributes["service"]) where attributes["service.name"] == nil and attributes["service"] != nil
+          - set(attributes["service.instance.id"], attributes["host.name"]) where attributes["service.instance.id"] == nil and attributes["host.name"] != nil
+      - context: span
+        statements:
+          - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.response.status_code"] == nil and attributes["http.status_code"] != nil
+          - set(attributes["http.request.method"], attributes["http.method"]) where attributes["http.request.method"] == nil and attributes["http.method"] != nil
+          - set(attributes["url.path"], attributes["http.target"]) where attributes["url.path"] == nil and attributes["http.target"] != nil
+
+  # Retain error traces + 10% of non-error traces. Trace-affine routing must be
+  # used when scaling collectors (see observability/fault-tests/README.md).
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 50000
+    expected_new_traces_per_sec: 50
+    policies:
+      - name: retain-errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: retain-http-5xx
+        type: string_attribute
+        string_attribute:
+          key: http.response.status_code
+          values: ['500', '501', '502', '503', '504', '505']
+          enabled_regex_matching: false
+          invert_match: false
+      - name: probabilistic-baseline
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 10
 
 exporters:
-  debug:
-    verbosity: basic
   otlp/tempo:
     endpoint: tempo:4317
     tls:
       insecure: true
+
   prometheus:
     endpoint: 0.0.0.0:8889
+    namespace: ''
+    resource_to_telemetry_conversion:
+      enabled: true
+    enable_open_metrics: true
+
   otlphttp/loki:
     endpoint: http://loki:3100/otlp
     tls:
       insecure: true
 
+  debug:
+    verbosity: basic
+
 service:
+  extensions: [health_check, zpages]
+  telemetry:
+    logs:
+      level: info
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, resource, transform/traces, tail_sampling, batch]
       exporters: [otlp/tempo, debug]
     metrics:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, resource, transform/metrics, batch]
       exporters: [prometheus, debug]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, resource, batch]
       exporters: [otlphttp/loki, debug]

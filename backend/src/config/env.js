@@ -97,10 +97,14 @@ const envSchema = z.object({
   LOKI_LABEL_SERVICE: z.string().default('service_name'),
   LOKI_STATUS_FIELD: z.string().default('status_code'),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().default('http://127.0.0.1:4318'),
+  OTEL_COLLECTOR_HEALTH_URL: z.string().default('http://127.0.0.1:13133'),
   OTEL_SDK_DISABLED: z
     .string()
     .optional()
     .transform((value) => value === 'true'),
+  /** R7: allow POST /api/v1/telemetry/faults/* in local simulation only. */
+  TELEMETRY_FAULT_INJECTION_ENABLED: flag(true),
+  TELEMETRY_RECOVERING_WINDOW_MS: positiveInt(120_000),
   CLOCK_MODE: z.enum(['system', 'simulated']).default('system'),
   /** When true, create an active operator profile on first authenticated login. */
   AUTO_PROVISION_OPERATORS: z

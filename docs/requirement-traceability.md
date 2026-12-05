@@ -1,7 +1,8 @@
 # Requirement traceability — R1–R6
 
 **Legend:** Implemented · Partial · Missing  
-**Out of scope:** R7–R17 — extensible only; **not implemented**; do not claim complete hackathon coverage from R1–R6/A–H alone.
+**Out of scope for completion claims beyond documented phases:** R8–R17 — extensible only.
+**R7** is implemented (see `docs/r7-telemetry-collection.md`).
 
 ---
 
@@ -15,7 +16,8 @@
 | R4 Plan + safety | **Implemented** | `editPlan` API without dedicated UI |
 | R5 Execute / outbox / worker | **Implemented** | Simulated cluster only |
 | R6 Verify / close / lifecycle | **Implemented** | No browser e2e |
-| R7–R17 | **Missing** | Not specified in-repo |
+| R7 OTel collection / quality | **Implemented** | Live 90s outage is operator drill; CI uses probes/fakes |
+| R8–R17 | **Missing** | Extensible only |
 
 ---
 
@@ -97,10 +99,24 @@
 | Frontend | Verification page, incident lifecycle actions |
 | Tests | `r6-*`, scenario H |
 
-## R7–R17
+## R7 — Advanced OpenTelemetry collection
+
+| Artifact | Location |
+|----------|----------|
+| Domain | `observation-identity`, `telemetry-quality-policy`, `semantic-convention-mapper`, metric/log/trace normalizers |
+| Use cases | `assess-telemetry-health`, `inject-telemetry-fault` |
+| Ports | `telemetry-health`, `collector-health` |
+| Adapters | Collector health, Tempo `health()`, PG + in-memory health repos |
+| Collector | `observability/otel/otel-collector.yaml`, `docker-compose.yml`, `observability/fault-tests/` |
+| DB | `003_r7_telemetry_collection.sql` |
+| API | `/api/v1/telemetry/*` |
+| Frontend | Telemetry Health page |
+| Docs | `docs/r7-telemetry-collection.md` |
+| Tests | `tests/unit/r7-*.test.js` + architecture suite |
+
+## R8–R17
 
 | Item | Status |
 |------|--------|
-| Spec text in repository | **Missing** |
 | Implementation | **Missing** |
 | Architecture stance | Keep hexagonal ports ready; **never claim done** |

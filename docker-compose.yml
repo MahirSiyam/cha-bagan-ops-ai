@@ -1,3 +1,6 @@
+# Local observability stack for R7 (and R1–R6 live adapters).
+# Collector owns host OTLP ports 4317/4318. Tempo OTLP stays internal-only.
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -23,6 +26,8 @@ services:
       - '9090:9090'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
+    depends_on:
+      - otel-collector
 
   loki:
     image: grafana/loki:3.2.1
@@ -39,7 +44,7 @@ services:
       - ./observability/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
     ports:
       - '3200:3200'
-      - '4317:4317'
+    # OTLP gRPC (4317) is internal — reached by otel-collector via the compose network.
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
@@ -47,11 +52,14 @@ services:
     volumes:
       - ./observability/otel/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
     ports:
-      - '4318:4318'
-      - '8889:8889'
+      - '4317:4317'   # OTLP gRPC
+      - '4318:4318'   # OTLP HTTP
+      - '8889:8889'   # Prometheus exporter (scraped by Prometheus server)
+      - '13133:13133' # health_check extension
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     depends_on:
       - tempo
-      - prometheus
       - loki
 
 volumes:

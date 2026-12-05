@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Siren,
   FlaskConical,
+  Radio,
   Wrench,
 } from 'lucide-react';
 
@@ -65,6 +66,12 @@ export const NAV_ITEMS = [
     icon: FlaskConical,
   },
   { section: 'Lab', to: '/settings', label: 'Settings', icon: Settings },
+  {
+    section: 'Lab',
+    to: '/telemetry-health',
+    label: 'Telemetry Health',
+    icon: Radio,
+  },
   { section: 'Lab', to: '/health', label: 'Platform Health', icon: Activity },
 ];
 

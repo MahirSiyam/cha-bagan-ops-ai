@@ -2,8 +2,9 @@
 
 Evidence-based agentic incident investigation and **controller-safe** remediation for the AI Builders Hackathon 2026.
 
-**Scope of this MVP:** Requirements **R1–R6** and baseline scenarios **A–H**.  
-**Not in this MVP:** **R7–R17** (architecture is extensible only — do not treat them as implemented).
+**Scope:** Requirements **R1–R7** and baseline scenarios **A–H**.  
+**Not implemented:** **R8–R17** (architecture is extensible only — do not treat them as done).  
+R7 details: `docs/r7-telemetry-collection.md`.
 
 AI investigates and proposes. Deterministic domain engines compute SLOs, validate attribution, assess blast radius, and run safety guards. Humans approve, execute, verify, and close.
 
@@ -102,7 +103,7 @@ Latest aggregate (post-audit fixes): backend **168 passed** / 8 skipped; fronten
 - Live Prometheus/Loki/Tempo require reachable URLs; CI uses fixtures.
 - No Playwright/Cypress frontend e2e.
 - Saga compensation, Event Sourcing, and CQRS projections are **stubs / future** — not completed product features.
-- R7–R17 are **out of scope** for this MVP.
+- R8–R17 are **out of scope** (R7 is documented in `docs/r7-telemetry-collection.md`).
 
 ## License
 

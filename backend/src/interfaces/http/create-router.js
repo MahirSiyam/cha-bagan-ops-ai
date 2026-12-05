@@ -7,6 +7,7 @@ import { createRemediationRouter } from './routes/remediation-routes.js';
 import { createSloRouter } from './routes/slo-routes.js';
 import { createOverviewRouter } from './routes/overview-routes.js';
 import { createMeshRouter } from './routes/mesh-routes.js';
+import { createTelemetryHealthRouter } from './routes/telemetry-health-routes.js';
 
 /**
  * @param {object} deps
@@ -14,6 +15,16 @@ import { createMeshRouter } from './routes/mesh-routes.js';
 export function createApiRouter(deps) {
   const router = Router();
   router.use('/health', createHealthRouter(deps.healthController));
+
+  if (deps.telemetryHealthController) {
+    router.use(
+      '/v1/telemetry',
+      createTelemetryHealthRouter({
+        requireAuth: deps.requireAuth,
+        telemetryHealthController: deps.telemetryHealthController,
+      }),
+    );
+  }
 
   router.use(
     '/directory',

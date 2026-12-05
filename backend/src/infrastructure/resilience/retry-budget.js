@@ -3,7 +3,8 @@
  * @param {{ maxAttempts?: number, delayMs?: number }} [options]
  */
 export function createRetryBudget(options = {}) {
-  const maxAttempts = options.maxAttempts ?? 2;
+  // At least one attempt — retryMax:0 must not throw undefined with zero work.
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 2);
   const delayMs = options.delayMs ?? 50;
 
   return {

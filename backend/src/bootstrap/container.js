@@ -71,6 +71,11 @@ import { createRetrieveEvidence } from '../application/use-cases/retrieve-eviden
 import { createReplayFixture } from '../application/use-cases/replay-fixture.js';
 import { createInMemoryTelemetryPollStateRepository } from '../infrastructure/database/in-memory-telemetry-poll-state-repository.js';
 import { createInMemoryIncidentDetectionRepository } from '../infrastructure/database/in-memory-incident-detection-repository.js';
+import { createInMemoryTelemetryHealthRepository } from '../infrastructure/database/in-memory-telemetry-health-repository.js';
+import { createCollectorHealthAdapter } from '../infrastructure/telemetry/collector-health.adapter.js';
+import { createAssessTelemetryHealth } from '../application/use-cases/assess-telemetry-health.js';
+import { createInjectTelemetryFault } from '../application/use-cases/inject-telemetry-fault.js';
+import { createTelemetryHealthController } from '../interfaces/http/controllers/telemetry-health-controller.js';
 import { createCorrelateTelemetry } from '../application/use-cases/correlate-telemetry.js';
 import { createDetectIncidents } from '../application/use-cases/detect-incidents.js';
 import { createPollTelemetry } from '../application/use-cases/poll-telemetry.js';
@@ -265,11 +270,20 @@ export function createContainer(envSource = process.env) {
     dbRepos?.pollState ?? createInMemoryTelemetryPollStateRepository();
   const incidentDetections =
     dbRepos?.incidentDetections ?? createInMemoryIncidentDetectionRepository();
+  const telemetryHealth =
+    dbRepos?.telemetryHealth ?? createInMemoryTelemetryHealthRepository();
+  const collectorHealth = createCollectorHealthAdapter({
+    baseUrl: env.OTEL_COLLECTOR_HEALTH_URL,
+    timeoutMs: env.TELEMETRY_REQUEST_TIMEOUT_MS,
+    clock,
+  });
 
   const ports = {
     clock,
     pollState,
     incidentDetections,
+    telemetryHealth,
+    collectorHealth,
     authGateway,
     operators,
     services: dbRepos?.services ?? null,
@@ -664,6 +678,28 @@ export function createContainer(envSource = process.env) {
     replayFixture,
     getTelemetryPollStatus,
   });
+
+  const assessTelemetryHealth = createAssessTelemetryHealth({
+    collectorHealth: ports.collectorHealth,
+    metricsQuery: ports.metricsQuery,
+    logQuery: ports.logQuery,
+    traceQuery: ports.traceQuery,
+    telemetryHealth: ports.telemetryHealth,
+    clock,
+    freshnessMs: env.TELEMETRY_STALE_MS,
+    recoveringWindowMs: env.TELEMETRY_RECOVERING_WINDOW_MS,
+  });
+  const injectTelemetryFault = createInjectTelemetryFault({
+    telemetryHealth: ports.telemetryHealth,
+    clock,
+    simulationEnabled: env.TELEMETRY_FAULT_INJECTION_ENABLED,
+  });
+  const telemetryHealthController = createTelemetryHealthController({
+    assessTelemetryHealth,
+    injectTelemetryFault,
+    telemetryHealth: ports.telemetryHealth,
+  });
+
   const getMeshTopology = createGetMeshTopology();
 
   const incidentController = createIncidentController({
@@ -731,6 +767,8 @@ export function createContainer(envSource = process.env) {
     detectIncidents,
     autoInvestigateIncident,
     getTelemetryPollStatus,
+    assessTelemetryHealth,
+    injectTelemetryFault,
     retrieveEvidence,
     replayFixture,
     evaluateSli,
@@ -771,6 +809,7 @@ export function createContainer(envSource = process.env) {
     healthController,
     directoryController,
     telemetryController,
+    telemetryHealthController,
     incidentController,
     remediationController,
     sloController,

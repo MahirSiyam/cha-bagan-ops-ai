@@ -22,6 +22,29 @@ export function createTempoAdapter(options) {
   const baseUrl = options.baseUrl.replace(/\/$/, '');
 
   return {
+    async health() {
+      const started = Date.now();
+      try {
+        // Tempo ready/echo — prefer /ready, fall back to empty search.
+        try {
+          await http.getJson(`${baseUrl}/ready`);
+        } catch {
+          await http.getJson(`${baseUrl}/api/search?limit=1`);
+        }
+        return {
+          available: true,
+          latencyMs: Date.now() - started,
+          lastError: null,
+        };
+      } catch (error) {
+        return {
+          available: false,
+          latencyMs: Date.now() - started,
+          lastError: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+
     async query(request) {
       if (request.traceId) {
         const payload = await http.getJson(
