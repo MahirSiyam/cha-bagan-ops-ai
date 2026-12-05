@@ -47,9 +47,11 @@ function VerificationBody() {
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
         <Panel title="VERIFYING queue">
           {list.isLoading ? <StatePanel variant="loading" /> : null}
-          {verifying.length === 0 ? (
+          {list.isError ? <StatePanel variant="error" message={list.error.message} /> : null}
+          {!list.isLoading && !list.isError && verifying.length === 0 ? (
             <p className="text-sm text-slate-500">No incidents in VERIFYING.</p>
-          ) : (
+          ) : null}
+          {!list.isLoading && !list.isError && verifying.length > 0 ? (
             <ul className="space-y-2">
               {verifying.map((inc) => (
                 <li key={inc.id}>
@@ -68,7 +70,7 @@ function VerificationBody() {
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
         </Panel>
 
         <Panel
@@ -85,6 +87,8 @@ function VerificationBody() {
             <StatePanel variant="empty" message="Select a VERIFYING incident." />
           ) : history.isLoading ? (
             <StatePanel variant="loading" />
+          ) : history.isError ? (
+            <StatePanel variant="error" message={history.error.message} />
           ) : (
             <div className="space-y-4">
               <button

@@ -35,19 +35,28 @@ const DEFAULT_EXCLUSIONS = [
  * @param {string} fallbackServiceId
  */
 function toEngineObservation(row, fallbackServiceId) {
+  const observedAt = row.observedAt ?? row.observed_at;
+  const observationKey = row.observationKey ?? row.observation_key;
+  const serviceId = row.serviceId ?? row.service_id ?? fallbackServiceId;
+  const route = row.route;
+  const outcome = row.outcome;
+  if (!observedAt || !observationKey || !serviceId || !route || !outcome) return null;
+  const onEdgePath = row.onEdgePath ?? row.on_edge_path;
   return {
-    observationKey: String(row.observationKey ?? row.observation_key ?? crypto.randomUUID()),
+    observationKey: String(observationKey),
     requestKey: row.requestKey ?? row.request_key ?? null,
-    serviceId: String(row.serviceId ?? row.service_id ?? fallbackServiceId),
-    route: String(row.route ?? '/'),
-    outcome: String(row.outcome ?? 'UNKNOWN').toUpperCase(),
+    serviceId: String(serviceId),
+    route: String(route),
+    outcome: String(outcome).toUpperCase(),
     statusCode: row.statusCode ?? row.status_code ?? null,
     attemptNumber: Number(row.attemptNumber ?? row.attempt_number ?? 1),
     isCanary: Boolean(row.isCanary ?? row.is_canary),
     meshRejected: Boolean(row.meshRejected ?? row.mesh_rejected),
-    onEdgePath: row.onEdgePath ?? row.on_edge_path ?? true,
-    observedAt: String(row.observedAt ?? row.observed_at ?? new Date().toISOString()),
+    // Missing onEdgePath must not invent edge eligibility.
+    onEdgePath: onEdgePath == null ? false : Boolean(onEdgePath),
+    observedAt: String(observedAt),
     latencyMs: row.latencyMs ?? row.latency_ms ?? null,
+    merchantId: row.merchantId ?? row.merchant_id ?? row.raw?.merchantId ?? null,
     pod: row.pod ?? row.raw?.pod,
   };
 }
@@ -147,6 +156,7 @@ function SloBody() {
     const rows = evidenceQuery.data?.observations ?? [];
     return rows
       .map((row) => toEngineObservation(row, serviceId))
+      .filter(Boolean)
       .filter((o) => o.serviceId === serviceId || !serviceId);
   }, [evidenceQuery.data, serviceId]);
 
@@ -195,16 +205,19 @@ function SloBody() {
           'No observations from API. Replay a scenario (or paste a run ID) first.',
         );
       }
+      if (!runId) {
+        throw new Error('Replay a scenario (or paste a run ID) before evaluating SLI.');
+      }
       return opsApi.evaluateSli(token, {
-        runId: runId || crypto.randomUUID(),
-        sloConfigId: activeConfig?.id ?? crypto.randomUUID(),
+        runId,
+        sloConfigId: activeConfig?.id,
         serviceId,
         windowStart: windowMeta.windowStart,
         windowEnd: windowMeta.windowEnd,
         objective: Number(objective),
         exclusionRules,
         observations: apiObservations,
-        persist: Boolean(runId),
+        persist: Boolean(activeConfig?.id),
       });
     },
     onSuccess: (data) => {
@@ -226,17 +239,19 @@ function SloBody() {
       if (apiObservations.length === 0) {
         throw new Error('No observations from API. Replay a scenario first.');
       }
+      if (!runId) {
+        throw new Error('Replay a scenario (or paste a run ID) before evaluating burn rate.');
+      }
       return opsApi.evaluateBurnRate(token, {
-        runId: runId || crypto.randomUUID(),
-        sloConfigId: activeConfig?.id ?? crypto.randomUUID(),
+        runId,
+        sloConfigId: activeConfig?.id,
         serviceId,
         evaluatedAt: windowMeta.windowEnd,
         objective: Number(objective),
         exclusionRules,
         observations: apiObservations,
         telemetrySpanSeconds: Math.ceil(windowMeta.spanSeconds),
-        assumptions: { simulateMissingHistory: true },
-        persist: Boolean(runId),
+        persist: Boolean(activeConfig?.id),
       });
     },
     onSuccess: (data) => {
@@ -253,10 +268,13 @@ function SloBody() {
       if (apiObservations.length === 0) {
         throw new Error('No observations from API. Replay a scenario first.');
       }
+      if (!runId) {
+        throw new Error('Replay a scenario (or paste a run ID) before calculating error budget.');
+      }
       const windowDays = Number(activeConfig?.windowDays ?? 30);
       return opsApi.errorBudget(token, {
-        runId: runId || crypto.randomUUID(),
-        sloConfigId: activeConfig?.id ?? crypto.randomUUID(),
+        runId,
+        sloConfigId: activeConfig?.id,
         serviceId,
         windowStart: windowMeta.windowStart,
         windowEnd: windowMeta.windowEnd,
@@ -264,13 +282,8 @@ function SloBody() {
         windowDays,
         exclusionRules,
         observations: apiObservations,
-        telemetrySpanSeconds: windowDays * 24 * 3600,
-        assumptions: {
-          simulateMissingHistory: true,
-          simulation: true,
-          note: 'API demo: short fixture span evaluated against configured budget window',
-        },
-        persist: Boolean(runId),
+        telemetrySpanSeconds: Math.ceil(windowMeta.spanSeconds),
+        persist: Boolean(activeConfig?.id),
       });
     },
     onSuccess: (data) => {
@@ -293,6 +306,11 @@ function SloBody() {
     queryFn: () => opsApi.listMerchants(token),
   });
 
+  const merchantIds = useMemo(
+    () => (merchantsQuery.data?.items ?? []).map((m) => m.id).filter(Boolean),
+    [merchantsQuery.data],
+  );
+
   const alertsQuery = useQuery({
     queryKey: ['v1', 'alerts', token, serviceId],
     enabled: Boolean(token) && Boolean(lastHistorical),
@@ -301,11 +319,15 @@ function SloBody() {
 
   const historicalMutation = useMutation({
     mutationFn: async () => {
+      if (apiObservations.length === 0) {
+        throw new Error('No observations from API. Replay a scenario first.');
+      }
+      // Prefer merchantId already on DB observations; otherwise distribute API merchant directory IDs.
       const withMerchants = apiObservations.map((o, idx) => ({
         ...o,
         merchantId:
           o.merchantId ??
-          (idx % 17 === 0 ? 'M-1007' : idx % 5 === 0 ? 'M-2044' : 'M-1001'),
+          (merchantIds.length > 0 ? merchantIds[idx % merchantIds.length] : undefined),
       }));
       return opsApi.evaluateHistoricalSlo(token, {
         runId: runId || undefined,
@@ -736,14 +758,16 @@ function SloBody() {
               disabled={!token}
               onClick={async () => {
                 try {
+                  // JSON envelope includes yaml text — apiFetch cannot parse text/yaml responses.
                   const exported = await opsApi.exportSlo(token, activeConfig.id, 'json');
-                  const blob = new Blob([exported.yaml ?? JSON.stringify(exported, null, 2)], {
-                    type: 'text/yaml',
+                  const body = exported.yaml ?? JSON.stringify(exported, null, 2);
+                  const blob = new Blob([body], {
+                    type: exported.yaml ? 'text/yaml' : 'application/json',
                   });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a');
                   a.href = url;
-                  a.download = `slo-${activeConfig.serviceId || 'export'}.yaml`;
+                  a.download = `slo-${activeConfig.serviceId || 'export'}.${exported.yaml ? 'yaml' : 'json'}`;
                   a.click();
                   URL.revokeObjectURL(url);
                 } catch (err) {
@@ -757,7 +781,8 @@ function SloBody() {
         </div>
         {!hist ? (
           <p className="mt-2 text-sm text-slate-500">
-            Run after observations are loaded. Merchant IDs are synthetic (M-1001 / M-1007 / M-2044).
+            Run after observations are loaded. Merchant IDs come from GET /api/v1/merchants
+            {merchantIds.length ? ` (${merchantIds.join(', ')})` : ''}.
           </p>
         ) : null}
       </Panel>

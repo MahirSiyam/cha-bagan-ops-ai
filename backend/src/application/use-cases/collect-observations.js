@@ -67,32 +67,37 @@ export function createCollectObservations(deps) {
     );
     if (metrics) {
       const normalized = normalizeMetricEvidence(metrics);
-      const sourceKey = digestKey({
-        runId: input.runId,
-        kind: 'METRIC',
-        service: input.serviceId,
-        from: input.from,
-        to: input.to,
-        samples: normalized.samples.length,
-      });
-      const stored = await appendEvidenceDeduped(deps.evidence, {
-        runId: input.runId,
-        kind: 'METRIC',
-        source: 'prometheus-or-fixture',
-        sourceKey,
-        serviceId: input.serviceId,
-        observedAt: input.to,
-        windowStart: input.from,
-        windowEnd: input.to,
-        traceId: null,
-        spanId: null,
-        requestKey: null,
-        queryLocator: { service: input.serviceId, from: input.from, to: input.to },
-        payload: /** @type {Record<string, unknown>} */ (normalized),
-        contentDigest: sourceKey,
-      });
-      if (stored.created) evidenceIds.push(stored.record.id);
-      if (stored.duplicate) duplicatesSkipped += 1;
+      // Do not persist empty shells — only real adapter results become evidence.
+      if ((normalized.samples ?? []).length > 0) {
+        const sourceKey = digestKey({
+          runId: input.runId,
+          kind: 'METRIC',
+          service: input.serviceId,
+          from: input.from,
+          to: input.to,
+          samples: normalized.samples.length,
+        });
+        const stored = await appendEvidenceDeduped(deps.evidence, {
+          runId: input.runId,
+          kind: 'METRIC',
+          source: 'prometheus-or-fixture',
+          sourceKey,
+          serviceId: input.serviceId,
+          observedAt: input.to,
+          windowStart: input.from,
+          windowEnd: input.to,
+          traceId: null,
+          spanId: null,
+          requestKey: null,
+          queryLocator: { service: input.serviceId, from: input.from, to: input.to },
+          payload: /** @type {Record<string, unknown>} */ (normalized),
+          contentDigest: sourceKey,
+        });
+        if (stored.created) evidenceIds.push(stored.record.id);
+        if (stored.duplicate) duplicatesSkipped += 1;
+      } else {
+        warnings.push('metrics: query returned 0 samples (no METRIC evidence stored)');
+      }
     }
 
     const logs = await safeQuery('logs', () =>
@@ -104,32 +109,36 @@ export function createCollectObservations(deps) {
     );
     if (logs) {
       const normalized = normalizeLogEvidence(logs);
-      const sourceKey = digestKey({
-        runId: input.runId,
-        kind: 'LOG',
-        service: input.serviceId,
-        from: input.from,
-        to: input.to,
-        count: normalized.entries.length,
-      });
-      const stored = await appendEvidenceDeduped(deps.evidence, {
-        runId: input.runId,
-        kind: 'LOG',
-        source: 'loki-or-fixture',
-        sourceKey,
-        serviceId: input.serviceId,
-        observedAt: input.to,
-        windowStart: input.from,
-        windowEnd: input.to,
-        traceId: null,
-        spanId: null,
-        requestKey: null,
-        queryLocator: { service: input.serviceId, from: input.from, to: input.to },
-        payload: /** @type {Record<string, unknown>} */ (normalized),
-        contentDigest: sourceKey,
-      });
-      if (stored.created) evidenceIds.push(stored.record.id);
-      if (stored.duplicate) duplicatesSkipped += 1;
+      if ((normalized.entries ?? []).length > 0) {
+        const sourceKey = digestKey({
+          runId: input.runId,
+          kind: 'LOG',
+          service: input.serviceId,
+          from: input.from,
+          to: input.to,
+          count: normalized.entries.length,
+        });
+        const stored = await appendEvidenceDeduped(deps.evidence, {
+          runId: input.runId,
+          kind: 'LOG',
+          source: 'loki-or-fixture',
+          sourceKey,
+          serviceId: input.serviceId,
+          observedAt: input.to,
+          windowStart: input.from,
+          windowEnd: input.to,
+          traceId: null,
+          spanId: null,
+          requestKey: null,
+          queryLocator: { service: input.serviceId, from: input.from, to: input.to },
+          payload: /** @type {Record<string, unknown>} */ (normalized),
+          contentDigest: sourceKey,
+        });
+        if (stored.created) evidenceIds.push(stored.record.id);
+        if (stored.duplicate) duplicatesSkipped += 1;
+      } else {
+        warnings.push('logs: query returned 0 entries (no LOG evidence stored)');
+      }
     }
 
     const traces = await safeQuery('traces', () =>
@@ -141,31 +150,35 @@ export function createCollectObservations(deps) {
     );
     if (traces) {
       const normalized = normalizeTraceEvidence(traces);
-      const sourceKey = digestKey({
-        runId: input.runId,
-        kind: 'TRACE',
-        service: input.serviceId,
-        traceId: traces.traceId,
-        spanCount: normalized.spans.length,
-      });
-      const stored = await appendEvidenceDeduped(deps.evidence, {
-        runId: input.runId,
-        kind: 'TRACE',
-        source: 'tempo-or-fixture',
-        sourceKey,
-        serviceId: input.serviceId,
-        observedAt: input.to,
-        windowStart: input.from,
-        windowEnd: input.to,
-        traceId: traces.traceId ?? null,
-        spanId: normalized.spans[0]?.spanId ?? null,
-        requestKey: null,
-        queryLocator: { service: input.serviceId, traceId: traces.traceId },
-        payload: /** @type {Record<string, unknown>} */ (normalized),
-        contentDigest: sourceKey,
-      });
-      if (stored.created) evidenceIds.push(stored.record.id);
-      if (stored.duplicate) duplicatesSkipped += 1;
+      if ((normalized.spans ?? []).length > 0) {
+        const sourceKey = digestKey({
+          runId: input.runId,
+          kind: 'TRACE',
+          service: input.serviceId,
+          traceId: traces.traceId,
+          spanCount: normalized.spans.length,
+        });
+        const stored = await appendEvidenceDeduped(deps.evidence, {
+          runId: input.runId,
+          kind: 'TRACE',
+          source: 'tempo-or-fixture',
+          sourceKey,
+          serviceId: input.serviceId,
+          observedAt: input.to,
+          windowStart: input.from,
+          windowEnd: input.to,
+          traceId: traces.traceId ?? null,
+          spanId: normalized.spans[0]?.spanId ?? null,
+          requestKey: null,
+          queryLocator: { service: input.serviceId, traceId: traces.traceId },
+          payload: /** @type {Record<string, unknown>} */ (normalized),
+          contentDigest: sourceKey,
+        });
+        if (stored.created) evidenceIds.push(stored.record.id);
+        if (stored.duplicate) duplicatesSkipped += 1;
+      } else {
+        warnings.push('traces: query returned 0 spans (no TRACE evidence stored)');
+      }
     }
 
     const changes = await safeQuery('changes', () =>

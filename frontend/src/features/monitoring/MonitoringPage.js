@@ -10,9 +10,9 @@ import { useIncidents } from '../../hooks/useIncidents.js';
 import { formatTimestamp } from '../../lib/status.js';
 
 const CATEGORIES = [
-  { id: 'USER_SIDE_ERROR', label: 'User-side errors' },
+  { id: 'USER_ERROR', label: 'User-side errors' },
   { id: 'INTERNAL_SYSTEM_ERROR', label: 'Internal system errors' },
-  { id: 'MESH_EVENT', label: 'Mesh events' },
+  { id: 'MESH_TRAFFIC_EVENT', label: 'Mesh events' },
   { id: 'UNKNOWN', label: 'Unknown errors' },
 ];
 
@@ -34,7 +34,7 @@ function MonitoringBody() {
   const filtered = useMemo(() => {
     let rows = query.data?.incidents ?? [];
     if (category) {
-      rows = rows.filter((r) => String(r.category ?? '').toUpperCase().includes(category));
+      rows = rows.filter((r) => String(r.category ?? '').toUpperCase() === category);
     }
     if (q.trim()) {
       const needle = q.trim().toLowerCase();
@@ -49,8 +49,8 @@ function MonitoringBody() {
 
   const counts = CATEGORIES.map((c) => ({
     ...c,
-    count: (query.data?.incidents ?? []).filter((r) =>
-      String(r.category ?? '').toUpperCase().includes(c.id),
+    count: (query.data?.incidents ?? []).filter(
+      (r) => String(r.category ?? '').toUpperCase() === c.id,
     ).length,
   }));
 

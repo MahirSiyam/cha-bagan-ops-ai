@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/ui/PageHeader.js';
@@ -7,17 +7,69 @@ import { StatePanel } from '../../components/ui/StatePanel.js';
 import { RequireAuth } from '../../components/auth/RequireAuth.js';
 import { useOperator } from '../../hooks/useOperator.js';
 import { opsApi } from '../../services/ops-api.js';
+import { formatTimestamp } from '../../lib/status.js';
 
+/** Match ops.evidence_kind enum from the API / DB. */
 const KINDS = [
   { id: '', label: 'All' },
-  { id: 'METRICS', label: 'Metrics' },
-  { id: 'LOGS', label: 'Logs' },
-  { id: 'TRACES', label: 'Traces' },
-  { id: 'GIT', label: 'Git commits' },
-  { id: 'AUDIT', label: 'Audit records' },
-  { id: 'DEPLOYMENT', label: 'Deployments' },
-  { id: 'CONTROLLER', label: 'Controller state' },
+  { id: 'METRIC', label: 'Metric' },
+  { id: 'LOG', label: 'Log' },
+  { id: 'TRACE', label: 'Trace' },
+  { id: 'REQUEST', label: 'Request' },
+  { id: 'CONFIG_REVISION', label: 'Config revision' },
+  { id: 'AUDIT', label: 'Audit' },
+  { id: 'DEPLOYMENT', label: 'Deployment' },
+  { id: 'CONTROLLER', label: 'Controller' },
+  { id: 'HEALTH', label: 'Health' },
 ];
+
+/**
+ * Human-readable line from API evidence payload (never invents counts).
+ * @param {any} row
+ */
+function evidenceSummary(row) {
+  const payload = row?.payload && typeof row.payload === 'object' ? row.payload : {};
+  if (typeof payload.summary === 'string' && payload.summary.trim()) return payload.summary;
+
+  switch (row.kind) {
+    case 'METRIC': {
+      const n = Array.isArray(payload.samples) ? payload.samples.length : 0;
+      const name = payload.metricName ?? payload.name ?? 'metrics';
+      return `${name} · ${n} sample${n === 1 ? '' : 's'} · source ${row.source ?? '—'}`;
+    }
+    case 'LOG': {
+      const n = Array.isArray(payload.entries) ? payload.entries.length : 0;
+      return `${n} log entr${n === 1 ? 'y' : 'ies'} · source ${row.source ?? '—'}`;
+    }
+    case 'TRACE': {
+      const n = Array.isArray(payload.spans) ? payload.spans.length : 0;
+      const tid = payload.traceId ?? row.traceId ?? '—';
+      return `${n} span${n === 1 ? '' : 's'} · trace ${tid}`;
+    }
+    case 'REQUEST': {
+      const count = payload.observationCount ?? payload.observationsStored;
+      const digest = payload.fixtureDigest
+        ? String(payload.fixtureDigest).slice(0, 12)
+        : null;
+      const parts = [
+        count != null ? `${count} observation(s) stored` : null,
+        payload.fixtureVersion ? `fixture v${payload.fixtureVersion}` : null,
+        digest ? `digest ${digest}…` : null,
+        row.source ? `source ${row.source}` : null,
+      ].filter(Boolean);
+      return parts.join(' · ') || 'Request / fixture evidence';
+    }
+    default:
+      break;
+  }
+
+  if (payload.message) return String(payload.message);
+  try {
+    return JSON.stringify(payload).slice(0, 160);
+  } catch {
+    return '—';
+  }
+}
 
 export function EvidencePage() {
   return (
@@ -50,14 +102,30 @@ function EvidenceBody() {
       opsApi.retrieveEvidence(token, submittedRunId, {
         kind: kind || undefined,
         serviceId: serviceId || undefined,
+        includeObservations: true,
       }),
   });
+
+  const evidenceRows = evidenceQuery.data?.evidence ?? [];
+  const observations = evidenceQuery.data?.observations ?? [];
+  const run = evidenceQuery.data?.run ?? null;
+
+  const runLabel = useMemo(() => {
+    if (!run) return null;
+    return [
+      run.scenarioCode ? `Scenario ${run.scenarioCode}` : null,
+      run.status ? `status ${run.status}` : null,
+      run.source ? `source ${run.source}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }, [run]);
 
   return (
     <div>
       <PageHeader
         title="Evidence Explorer"
-        description="Metrics, logs, traces, git, audit, deployment, and controller evidence for a scenario run."
+        description="Loads evidence and observations from GET /api/telemetry/runs/:runId/evidence — Express / DB only."
       />
 
       <Panel className="mb-4" title="Query">
@@ -99,6 +167,11 @@ function EvidenceBody() {
         >
           Load evidence
         </button>
+        {submittedRunId && runLabel ? (
+          <p className="mt-2 text-xs text-slate-500">
+            Run {submittedRunId.slice(0, 8)}… · {runLabel}
+          </p>
+        ) : null}
       </Panel>
 
       {!submittedRunId ? (
@@ -108,45 +181,88 @@ function EvidenceBody() {
       ) : evidenceQuery.isError ? (
         <StatePanel variant="error" message={evidenceQuery.error.message} />
       ) : (
-        <Panel title="Evidence records">
-          {(evidenceQuery.data?.evidence ?? evidenceQuery.data?.records ?? []).length === 0 ? (
-            <StatePanel variant="empty" message="No evidence returned for this query." />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="ops-table">
-                <thead>
-                  <tr>
-                    <th>Kind</th>
-                    <th>Service</th>
-                    <th>Summary</th>
-                    <th>Observed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(evidenceQuery.data?.evidence ?? evidenceQuery.data?.records ?? []).map(
-                    (row, idx) => (
-                      <tr key={row.id ?? idx}>
-                        <td className="text-xs font-medium">{row.kind ?? row.type ?? '—'}</td>
+        <div className="space-y-4">
+          <Panel
+            title="Evidence records"
+            description={`${evidenceRows.length} row(s) from ops.evidence_records`}
+          >
+            {evidenceRows.length === 0 ? (
+              <StatePanel
+                variant="empty"
+                message="No evidence rows for this query. Fixture replay stores REQUEST evidence; METRIC/LOG/TRACE appear only when adapters return samples."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="ops-table">
+                  <thead>
+                    <tr>
+                      <th>Kind</th>
+                      <th>Service</th>
+                      <th>Source</th>
+                      <th>Summary</th>
+                      <th>Observed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {evidenceRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="text-xs font-medium">{row.kind ?? '—'}</td>
                         <td className="font-mono text-xs">{row.serviceId ?? '—'}</td>
-                        <td className="max-w-md truncate text-sm">
-                          {row.summary ?? row.note ?? JSON.stringify(row.payload ?? row).slice(0, 120)}
-                        </td>
+                        <td className="font-mono text-[11px] text-slate-500">{row.source ?? '—'}</td>
+                        <td className="max-w-lg text-sm">{evidenceSummary(row)}</td>
                         <td className="whitespace-nowrap text-xs text-slate-500">
-                          {row.observedAt ?? row.createdAt ?? '—'}
+                          {formatTimestamp(row.observedAt)}
                         </td>
                       </tr>
-                    ),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {evidenceQuery.data?.observations ? (
-            <p className="mt-3 text-xs text-slate-500">
-              Observations included: {evidenceQuery.data.observations.length}
-            </p>
-          ) : null}
-        </Panel>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Observations"
+            description={`${observations.length} row(s) from ops.telemetry_observations for this run`}
+          >
+            {observations.length === 0 ? (
+              <StatePanel variant="empty" message="No observations for this run / filter." />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="ops-table">
+                  <thead>
+                    <tr>
+                      <th>Key</th>
+                      <th>Service</th>
+                      <th>Route</th>
+                      <th>Outcome</th>
+                      <th>Status</th>
+                      <th>Latency</th>
+                      <th>Observed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {observations.map((o) => (
+                      <tr key={o.id ?? o.observationKey}>
+                        <td className="font-mono text-[11px]">{o.observationKey ?? '—'}</td>
+                        <td className="font-mono text-xs">{o.serviceId ?? '—'}</td>
+                        <td className="text-xs">{o.route ?? '—'}</td>
+                        <td className="text-xs font-medium">{o.outcome ?? '—'}</td>
+                        <td className="tabular-nums text-xs">{o.statusCode ?? '—'}</td>
+                        <td className="tabular-nums text-xs">
+                          {o.latencyMs != null ? `${o.latencyMs} ms` : '—'}
+                        </td>
+                        <td className="whitespace-nowrap text-xs text-slate-500">
+                          {formatTimestamp(o.observedAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+        </div>
       )}
     </div>
   );

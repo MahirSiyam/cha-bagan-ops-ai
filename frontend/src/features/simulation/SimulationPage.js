@@ -104,7 +104,7 @@ function SimulationBody() {
               </div>
               <div>
                 <dt className="ops-label">Status</dt>
-                <dd>{result.status ?? result.scenarioRun?.status ?? 'completed'}</dd>
+                <dd>{result.status ?? result.scenarioRun?.status ?? '—'}</dd>
               </div>
             </dl>
             {runId ? (

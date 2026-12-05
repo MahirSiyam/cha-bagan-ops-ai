@@ -64,6 +64,22 @@ function AuditBody() {
         <StatePanel variant="error" message={auditQuery.error.message} />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
+          {auditQuery.isError ? (
+            <div className="xl:col-span-2">
+              <StatePanel
+                variant="degraded"
+                message={`Audit stream unavailable: ${auditQuery.error.message}. Showing history fallback if present.`}
+              />
+            </div>
+          ) : null}
+          {history.isError ? (
+            <div className="xl:col-span-2">
+              <StatePanel
+                variant="degraded"
+                message={`Incident history unavailable: ${history.error.message}.`}
+              />
+            </div>
+          ) : null}
           <Panel title="Decision & transition timeline">
             {events.length === 0 ? (
               <p className="text-sm text-slate-500">No audit events.</p>

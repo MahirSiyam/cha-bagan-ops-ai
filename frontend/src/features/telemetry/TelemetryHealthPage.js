@@ -149,9 +149,13 @@ function TelemetryHealthBody() {
       <div className="mb-4 grid gap-4 xl:grid-cols-2">
         <Panel title="Quality events" description="Broken traceparent, sampler suspicion, missing exemplars, gaps.">
           {eventsQuery.isLoading ? <StatePanel variant="loading" /> : null}
-          {(eventsQuery.data?.events ?? []).length === 0 ? (
+          {eventsQuery.isError ? (
+            <StatePanel variant="error" message={eventsQuery.error.message} />
+          ) : null}
+          {!eventsQuery.isLoading && !eventsQuery.isError && (eventsQuery.data?.events ?? []).length === 0 ? (
             <p className="text-sm text-slate-500">No quality events recorded yet.</p>
-          ) : (
+          ) : null}
+          {!eventsQuery.isLoading && !eventsQuery.isError && (eventsQuery.data?.events ?? []).length > 0 ? (
             <ul className="space-y-2 text-xs">
               {eventsQuery.data.events.map((ev) => (
                 <li key={ev.id} className="rounded border border-slate-100 p-2">
@@ -166,14 +170,18 @@ function TelemetryHealthBody() {
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
         </Panel>
 
         <Panel title="Telemetry gaps" description="Permanently missing windows after outages / catch-up limits.">
           {gapsQuery.isLoading ? <StatePanel variant="loading" /> : null}
-          {(gapsQuery.data?.gaps ?? []).length === 0 ? (
+          {gapsQuery.isError ? (
+            <StatePanel variant="error" message={gapsQuery.error.message} />
+          ) : null}
+          {!gapsQuery.isLoading && !gapsQuery.isError && (gapsQuery.data?.gaps ?? []).length === 0 ? (
             <p className="text-sm text-slate-500">No recorded gaps.</p>
-          ) : (
+          ) : null}
+          {!gapsQuery.isLoading && !gapsQuery.isError && (gapsQuery.data?.gaps ?? []).length > 0 ? (
             <ul className="space-y-2 text-xs">
               {gapsQuery.data.gaps.map((gap) => (
                 <li key={gap.id} className="rounded border border-amber-100 bg-amber-50/40 p-2">
@@ -186,15 +194,19 @@ function TelemetryHealthBody() {
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
         </Panel>
       </div>
 
       <Panel title="Outage / recovery timeline" description="Persisted collection-run assessments.">
         {runsQuery.isLoading ? <StatePanel variant="loading" /> : null}
-        {(runsQuery.data?.collectionRuns ?? []).length === 0 ? (
+        {runsQuery.isError ? (
+          <StatePanel variant="error" message={runsQuery.error.message} />
+        ) : null}
+        {!runsQuery.isLoading && !runsQuery.isError && (runsQuery.data?.collectionRuns ?? []).length === 0 ? (
           <p className="text-sm text-slate-500">No collection runs yet — open this page to probe.</p>
-        ) : (
+        ) : null}
+        {!runsQuery.isLoading && !runsQuery.isError && (runsQuery.data?.collectionRuns ?? []).length > 0 ? (
           <div className="overflow-x-auto">
             <table className="ops-table">
               <thead>
@@ -227,7 +239,7 @@ function TelemetryHealthBody() {
               </tbody>
             </table>
           </div>
-        )}
+        ) : null}
       </Panel>
     </div>
   );

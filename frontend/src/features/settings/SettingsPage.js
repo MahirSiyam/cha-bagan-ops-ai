@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../../components/ui/PageHeader.js';
 import { Panel } from '../../components/ui/Panel.js';
@@ -19,19 +19,46 @@ export function SettingsPage() {
 function SettingsBody() {
   const { token, operator, email, role, can } = useOperator();
   const qc = useQueryClient();
-  const [serviceId, setServiceId] = useState('payments-api');
+  const [serviceId, setServiceId] = useState('');
   const [objective, setObjective] = useState('0.999');
+
+  const servicesQuery = useQuery({
+    queryKey: ['directory', 'services', token],
+    enabled: Boolean(token),
+    queryFn: () => opsApi.services(token),
+  });
+
+  const serviceList = servicesQuery.data?.services ?? [];
+
+  useEffect(() => {
+    if (!serviceId && serviceList.length > 0) {
+      setServiceId(String(serviceList[0].id));
+    }
+  }, [serviceId, serviceList]);
 
   const sloQuery = useQuery({
     queryKey: ['directory', 'slo', token, serviceId],
-    enabled: Boolean(token),
+    enabled: Boolean(token) && Boolean(serviceId),
     queryFn: () => opsApi.sloConfigs(token, serviceId),
   });
+
+  useEffect(() => {
+    const cfg = sloQuery.data?.configs?.[0];
+    if (cfg?.objective != null) {
+      setObjective(String(cfg.objective));
+    }
+  }, [sloQuery.data]);
 
   const healthQuery = useQuery({
     queryKey: ['health', 'ready'],
     queryFn: () => opsApi.healthReady(),
     retry: 0,
+  });
+
+  const meQuery = useQuery({
+    queryKey: ['directory', 'me', token],
+    enabled: Boolean(token),
+    queryFn: () => opsApi.me(token),
   });
 
   const updateSlo = useMutation({
@@ -43,33 +70,42 @@ function SettingsBody() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['directory', 'slo'] }),
   });
 
+  const profile = meQuery.data?.operator ?? meQuery.data ?? operator;
+
   return (
     <div>
       <PageHeader
         title="Settings"
-        description="Operator profile, role permissions, SLO policies, and telemetry source configuration."
+        description="Operator profile, role permissions, SLO policies, and telemetry source configuration — all from Express APIs."
       />
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Profile">
-          <dl className="space-y-2 text-sm">
-            <div>
-              <dt className="ops-label">Display name</dt>
-              <dd>{operator?.displayName ?? '—'}</dd>
-            </div>
-            <div>
-              <dt className="ops-label">Email</dt>
-              <dd>{email ?? '—'}</dd>
-            </div>
-            <div>
-              <dt className="ops-label">Role</dt>
-              <dd className="font-medium">{role ?? '—'}</dd>
-            </div>
-            <div>
-              <dt className="ops-label">User ID</dt>
-              <dd className="font-mono text-xs">{operator?.userId ?? '—'}</dd>
-            </div>
-          </dl>
+        <Panel title="Profile" description="GET /api/directory/me">
+          {meQuery.isLoading ? <StatePanel variant="loading" /> : null}
+          {meQuery.isError ? (
+            <StatePanel variant="error" message={meQuery.error.message} />
+          ) : (
+            <dl className="space-y-2 text-sm">
+              <div>
+                <dt className="ops-label">Display name</dt>
+                <dd>{profile?.displayName ?? operator?.displayName ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="ops-label">Email</dt>
+                <dd>{profile?.email ?? email ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="ops-label">Role</dt>
+                <dd className="font-medium">{profile?.role ?? role ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="ops-label">User ID</dt>
+                <dd className="font-mono text-xs">
+                  {profile?.userId ?? profile?.id ?? operator?.userId ?? '—'}
+                </dd>
+              </div>
+            </dl>
+          )}
         </Panel>
 
         <Panel title="Roles & permissions" description="UI mirror; server remains authoritative">
@@ -100,24 +136,47 @@ function SettingsBody() {
           </div>
         </Panel>
 
-        <Panel title="SLO policies">
+        <Panel title="SLO policies" description="Configs from GET /api/directory/slo-configs">
+          {servicesQuery.isError ? (
+            <StatePanel variant="degraded" message={servicesQuery.error.message} />
+          ) : null}
           <div className="grid gap-2">
-            <input
-              className="ops-input"
-              value={serviceId}
-              onChange={(e) => setServiceId(e.target.value)}
-              placeholder="serviceId"
-            />
-            <input
-              className="ops-input"
-              value={objective}
-              onChange={(e) => setObjective(e.target.value)}
-              placeholder="objective"
-            />
+            <label className="text-sm">
+              <span className="ops-label">Service (directory)</span>
+              <select
+                className="ops-input mt-1"
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                disabled={servicesQuery.isLoading || serviceList.length === 0}
+              >
+                {serviceList.length === 0 ? (
+                  <option value="">Loading services…</option>
+                ) : (
+                  serviceList.map((svc) => (
+                    <option key={svc.id} value={svc.id}>
+                      {svc.name ?? svc.id}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="ops-label">Objective</span>
+              <input
+                className="ops-input mt-1"
+                value={objective}
+                onChange={(e) => setObjective(e.target.value)}
+                placeholder="objective"
+              />
+            </label>
             <button
               type="button"
               className="ops-btn-primary"
-              disabled={!can('UPDATE_SLO_CONFIGURATION') || updateSlo.isPending}
+              disabled={
+                !can('UPDATE_SLO_CONFIGURATION') ||
+                updateSlo.isPending ||
+                !serviceId
+              }
               onClick={() => updateSlo.mutate()}
             >
               Save SLO configuration
@@ -137,6 +196,9 @@ function SettingsBody() {
                   {c.serviceId} v{c.version} · {c.objective}
                 </li>
               ))}
+              {!sloQuery.isLoading && (sloQuery.data?.configs ?? []).length === 0 ? (
+                <li className="text-slate-500">No configs for this service yet.</li>
+              ) : null}
             </ul>
           )}
         </Panel>
@@ -149,6 +211,15 @@ function SettingsBody() {
                 {healthQuery.isError
                   ? 'unreachable'
                   : healthQuery.data?.status ?? JSON.stringify(healthQuery.data)}
+              </dd>
+            </div>
+            <div>
+              <dt className="ops-label">Database (via API)</dt>
+              <dd>
+                {healthQuery.data?.dependencies?.database?.ok === true
+                  ? 'reachable'
+                  : healthQuery.data?.dependencies?.database?.detail ??
+                    (healthQuery.isError ? 'unknown' : 'checking…')}
               </dd>
             </div>
             <div>

@@ -164,7 +164,7 @@ export function LiveMonitoringView({ isLoading, error, data, onRetry }) {
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Telemetry sources" description="Prometheus (metrics / SLI) and Loki (logs / evidence).">
           <ul className="space-y-2 text-sm">
-            {data.sources.map((src) => (
+            {(data.sources ?? []).map((src) => (
               <li key={src.source} className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-medium text-slate-900">{src.source === 'PROMETHEUS' ? 'Prometheus' : 'Loki'}</p>

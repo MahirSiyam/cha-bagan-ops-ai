@@ -19,6 +19,7 @@ services:
       PORT: 3001
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080
       FIXTURES_DIR: /app/fixtures
+      TELEMETRY_FAULT_INJECTION_ENABLED: "true"
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
       TEMPO_URL: http://tempo:3200

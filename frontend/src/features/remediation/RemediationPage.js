@@ -99,9 +99,11 @@ function RemediationBody() {
 
         <Panel title="Active incidents" description="Select an incident to inspect plans/executions">
           {active.isLoading ? <StatePanel variant="loading" /> : null}
-          {active.incidents.length === 0 ? (
+          {active.isError ? <StatePanel variant="error" message={active.error.message} /> : null}
+          {!active.isLoading && !active.isError && active.incidents.length === 0 ? (
             <p className="text-sm text-slate-500">No active incidents.</p>
-          ) : (
+          ) : null}
+          {!active.isLoading && !active.isError && active.incidents.length > 0 ? (
             <ul className="space-y-2 text-sm">
               {active.incidents.slice(0, 12).map((inc) => (
                 <li key={inc.id}>
@@ -120,7 +122,7 @@ function RemediationBody() {
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
         </Panel>
       </div>
 

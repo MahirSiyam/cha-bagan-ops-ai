@@ -12,10 +12,11 @@ backend/package-lock.json
 .gitignore
 **/.DS_Store
 docs
-fixtures
+# fixtures/ must be available for backend Dockerfile COPY (scenario A–H)
 observability
 supabase
 **/*.md
+!fixtures/**/*.md
 backend/tests
 frontend/tests
 agent-transcripts
