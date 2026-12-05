@@ -156,7 +156,7 @@ function IncidentsBody() {
                       <tr key={row.id}>
                         <td>
                           <Link
-                            className="font-medium text-teal-800 hover:underline"
+                            className="font-medium font-semibold text-ops-ink underline decoration-[#c6f13a]/60 underline-offset-2"
                             to={`/incidents/${row.id}`}
                           >
                             {row.summary || row.id}

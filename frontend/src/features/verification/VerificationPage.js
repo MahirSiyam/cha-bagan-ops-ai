@@ -56,7 +56,7 @@ function VerificationBody() {
                   <button
                     type="button"
                     className={`w-full rounded border px-3 py-2 text-left text-sm ${
-                      incidentId === inc.id ? 'border-teal-700 bg-teal-50' : 'border-slate-200'
+                      incidentId === inc.id ? 'border-transparent bg-[#c6f13a]/25' : 'border-slate-200'
                     }`}
                     onClick={() => setIncidentId(inc.id)}
                   >
@@ -75,7 +75,7 @@ function VerificationBody() {
           title="Verification detail"
           actions={
             incidentId ? (
-              <Link className="text-xs text-teal-800 underline" to={`/incidents/${incidentId}`}>
+              <Link className="text-xs font-semibold text-ops-ink underline decoration-[#c6f13a] underline-offset-2" to={`/incidents/${incidentId}`}>
                 Full incident
               </Link>
             ) : null
@@ -191,7 +191,7 @@ function VerificationBody() {
                 </div>
               </div>
 
-              {message ? <p className="text-sm text-teal-800">{message}</p> : null}
+              {message ? <p className="text-sm font-semibold text-ops-ink">{message}</p> : null}
               {error ? <p className="text-sm text-red-700">{error}</p> : null}
             </div>
           )}

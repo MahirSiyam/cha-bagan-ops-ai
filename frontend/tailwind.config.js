@@ -5,13 +5,13 @@ export default {
     extend: {
       colors: {
         ops: {
-          bg: '#f4f6f8',
+          bg: '#eef1f4',
           panel: '#ffffff',
-          ink: '#0f172a',
-          muted: '#64748b',
-          border: '#e2e8f0',
-          accent: '#0f766e',
-          sidebar: '#0b1220',
+          ink: '#15171c',
+          muted: '#6b7280',
+          border: '#e5e7eb',
+          accent: '#c6f13a',
+          sidebar: '#15171c',
         },
         sev: {
           1: '#b91c1c',
@@ -21,11 +21,16 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
       },
       boxShadow: {
-        panel: '0 1px 2px rgba(15, 23, 42, 0.04)',
+        panel:
+          '0 1px 2px rgba(21, 23, 28, 0.04), 0 10px 28px rgba(21, 23, 28, 0.06)',
+        rail: '0 8px 24px rgba(21, 23, 28, 0.18)',
+      },
+      borderRadius: {
+        card: '1.25rem',
       },
     },
   },

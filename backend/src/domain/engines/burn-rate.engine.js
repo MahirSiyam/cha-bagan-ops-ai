@@ -1,5 +1,6 @@
 import { DomainError } from '../errors/domain-error.js';
 import { DEFAULT_BURN_TIERS } from '../value-objects/service-topology.js';
+import { applyLowTrafficGuard } from '../policies/low-traffic.policy.js';
 import { evaluateSli } from './sli.engine.js';
 
 /**
@@ -23,16 +24,19 @@ import { evaluateSli } from './sli.engine.js';
  *   window uses its own counts; a missing window is reported as zero eligible requests.
  * @property {Record<string, unknown>} [assumptions]
  * @property {number} [telemetrySpanSeconds] available contiguous telemetry coverage ending at evaluatedAt
+ * @property {number} [minEligibleRequests] R8 low-traffic guard (default: disabled / allow all)
+ * @property {boolean} [applyLowTraffic] when true, hold FIRED when long window is low-traffic
  *
  * @typedef {object} BurnTierResult
  * @property {number} tier
  * @property {number} threshold
  * @property {number} longSeconds
  * @property {number} shortSeconds
- * @property {'FIRED'|'NOT_FIRED'|'INSUFFICIENT_DATA'} decision
+ * @property {'FIRED'|'NOT_FIRED'|'INSUFFICIENT_DATA'|'HELD_LOW_TRAFFIC'} decision
  * @property {string} reason
  * @property {import('./sli.engine.js').SliEngineResult|null} longWindow
  * @property {import('./sli.engine.js').SliEngineResult|null} shortWindow
+ * @property {object} [lowTraffic]
  */
 
 /**
@@ -105,18 +109,44 @@ export function evaluateBurnRate(input) {
       continue;
     }
 
-    const fired = longBurn >= tier.threshold && shortBurn >= tier.threshold;
+    const wouldFire = longBurn >= tier.threshold && shortBurn >= tier.threshold;
+    /** @type {ReturnType<typeof applyLowTrafficGuard>|null} */
+    let lowTraffic = null;
+    if (input.applyLowTraffic && wouldFire) {
+      lowTraffic = applyLowTrafficGuard({
+        eligibleCount: longWindow.eligibleCount,
+        failureCount: longWindow.failureCount,
+        errorRate: longWindow.rawErrorRate,
+        minEligibleRequests: input.minEligibleRequests,
+      });
+      if (lowTraffic.holdOrdinaryBurn) {
+        results.push({
+          tier: tier.tier,
+          threshold: tier.threshold,
+          longSeconds: tier.longSeconds,
+          shortSeconds: tier.shortSeconds,
+          decision: 'HELD_LOW_TRAFFIC',
+          reason: lowTraffic.reason ?? 'Low-traffic guard held ordinary burn alert',
+          longWindow,
+          shortWindow,
+          lowTraffic,
+        });
+        continue;
+      }
+    }
+
     results.push({
       tier: tier.tier,
       threshold: tier.threshold,
       longSeconds: tier.longSeconds,
       shortSeconds: tier.shortSeconds,
-      decision: fired ? 'FIRED' : 'NOT_FIRED',
-      reason: fired
+      decision: wouldFire ? 'FIRED' : 'NOT_FIRED',
+      reason: wouldFire
         ? `Long burn ${longBurn.toFixed(4)} and short burn ${shortBurn.toFixed(4)} both >= ${tier.threshold}`
         : `Requires both windows >= ${tier.threshold} (long=${longBurn.toFixed(4)}, short=${shortBurn.toFixed(4)})`,
       longWindow,
       shortWindow,
+      ...(lowTraffic ? { lowTraffic } : {}),
     });
   }
 

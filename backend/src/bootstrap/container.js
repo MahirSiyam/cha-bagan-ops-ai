@@ -58,9 +58,16 @@ import { createTelemetryController } from '../interfaces/http/controllers/teleme
 import { createIncidentController } from '../interfaces/http/controllers/incident-controller.js';
 import { createRemediationController } from '../interfaces/http/controllers/remediation-controller.js';
 import { createSloController } from '../interfaces/http/controllers/slo-controller.js';
+import { createAdvancedSloController } from '../interfaces/http/controllers/advanced-slo-controller.js';
 import { createOverviewController } from '../interfaces/http/controllers/overview-controller.js';
 import { createMeshController } from '../interfaces/http/controllers/mesh-controller.js';
 import { createRequireAuth } from '../interfaces/http/middleware/require-auth.js';
+import {
+  createEvaluateHistoricalSlo,
+  createExportSloConfiguration,
+} from '../application/use-cases/evaluate-historical-slo.js';
+import { exportOpenSlo } from '../infrastructure/slo/openslo-export.adapter.js';
+import { createInMemorySloAlertRepository } from '../infrastructure/database/in-memory-slo-alert-repository.js';
 import { createNoopIncidentCommand } from '../application/use-cases/noop-incident-command.js';
 import { createResolveAuthenticatedOperator } from '../application/use-cases/resolve-authenticated-operator.js';
 import { createListServices } from '../application/use-cases/list-services.js';
@@ -385,6 +392,23 @@ export function createContainer(envSource = process.env) {
     sloConfigs: ports.sloConfigs,
     audit: ports.audit,
     clock,
+  });
+
+  const sloAlerts = dbRepos?.sloAlerts ?? createInMemorySloAlertRepository();
+  ports.sloAlerts = sloAlerts;
+  /** @type {Map<string, any>} */
+  const sloEvaluationCache = new Map();
+
+  const evaluateHistoricalSlo = createEvaluateHistoricalSlo({
+    sloEvaluations: ports.sloEvaluations,
+    sloAlerts,
+    audit: ports.audit,
+    outbox: ports.outbox,
+    clock,
+  });
+  const exportSloConfiguration = createExportSloConfiguration({
+    sloConfigs: ports.sloConfigs,
+    exportOpenSlo,
   });
 
   const correlateEvidence = createCorrelateEvidence({
@@ -742,6 +766,35 @@ export function createContainer(envSource = process.env) {
         : null,
   });
 
+  const advancedSloController = createAdvancedSloController({
+    sloConfigs: ports.sloConfigs,
+    sloAlerts,
+    evaluateHistoricalSlo,
+    exportSloConfiguration,
+    updateSloConfiguration,
+    evaluationCache: sloEvaluationCache,
+    listSliByConfig:
+      typeof ports.sloEvaluations?.listSliByRun === 'function'
+        ? async (configId, query) => {
+            // Prefer cache; fall back to empty when no run-scoped listing for config alone.
+            const cached = sloEvaluationCache.get(configId);
+            if (cached?.result) {
+              return [
+                {
+                  sli: cached.result.availability?.sli,
+                  status: cached.result.evaluationStatus,
+                  windowStart: cached.result.windowStart,
+                  windowEnd: cached.result.windowEnd,
+                  coveragePercent: cached.result.coverage?.coveragePercent,
+                },
+              ];
+            }
+            void query;
+            return [];
+          }
+        : null,
+  });
+
   const overviewController = createOverviewController({
     listIncidents,
     listServices,
@@ -776,6 +829,8 @@ export function createContainer(envSource = process.env) {
     calculateErrorBudget,
     detectAnomaly,
     updateSloConfiguration,
+    evaluateHistoricalSlo,
+    exportSloConfiguration,
     correlateEvidence,
     validateAttribution,
     investigateIncident,
@@ -813,6 +868,7 @@ export function createContainer(envSource = process.env) {
     incidentController,
     remediationController,
     sloController,
+    advancedSloController,
     overviewController,
     meshController,
     requireAuth,

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,30 +6,35 @@
 
 :root {
   color-scheme: light;
-  --ops-bg: #f4f6f8;
+  --ops-bg: #eef1f4;
   --ops-panel: #ffffff;
-  --ops-ink: #0f172a;
-  --ops-muted: #64748b;
-  --ops-border: #e2e8f0;
-  --ops-accent: #0f766e;
-  --ops-sidebar: #0b1220;
+  --ops-ink: #15171c;
+  --ops-muted: #6b7280;
+  --ops-border: #e5e7eb;
+  --ops-accent: #c6f13a;
+  --ops-accent-ink: #15171c;
+  --ops-sidebar: #15171c;
+  --ops-radius: 1.25rem;
   --sev-1: #b91c1c;
   --sev-2: #c2410c;
   --sev-3: #a16207;
   --sev-u: #64748b;
-  --chart-1: #0f766e;
-  --chart-2: #0369a1;
-  --chart-3: #7c3aed;
-  --chart-4: #ca8a04;
-  --chart-5: #be123c;
+  --chart-1: #c6f13a;
+  --chart-2: #15171c;
+  --chart-3: #60a5fa;
+  --chart-4: #fbbf24;
+  --chart-5: #f87171;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   color: var(--ops-ink);
-  background: var(--ops-bg);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(198, 241, 58, 0.12), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(21, 23, 28, 0.04), transparent 50%),
+    var(--ops-bg);
 }
 
 #root {
@@ -38,7 +43,7 @@ body {
 
 @layer components {
   .ops-panel {
-    @apply rounded-md border border-slate-200 bg-white;
+    @apply rounded-[1.25rem] border-0 bg-white shadow-panel;
   }
 
   .ops-label {
@@ -46,19 +51,23 @@ body {
   }
 
   .ops-input {
-    @apply w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-700 focus:ring-1 focus:ring-teal-700;
+    @apply w-full rounded-2xl border-0 bg-slate-100 px-3.5 py-2.5 text-sm text-slate-900 outline-none ring-0 transition focus:bg-white focus:ring-2 focus:ring-ops-accent;
   }
 
   .ops-btn {
-    @apply inline-flex items-center justify-center gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-0 bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .ops-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded border border-teal-800 bg-teal-800 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-0 bg-[#c6f13a] px-4 py-2 text-sm font-semibold text-[#15171c] shadow-sm transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .ops-btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded border border-red-700 bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-0 bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ops-btn-dark {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-0 bg-[#15171c] px-4 py-2 text-sm font-semibold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .ops-table {
@@ -66,10 +75,22 @@ body {
   }
 
   .ops-table th {
-    @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500;
+    @apply border-b border-slate-100 bg-transparent px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500;
   }
 
   .ops-table td {
-    @apply border-b border-slate-100 px-3 py-2 align-top text-slate-800;
+    @apply border-b border-slate-50 px-3 py-3 align-top text-slate-800;
+  }
+
+  .ops-rail-link {
+    @apply flex h-11 w-11 items-center justify-center rounded-2xl text-white/70 transition hover:bg-white/10 hover:text-white;
+  }
+
+  .ops-rail-link-active {
+    @apply bg-[#c6f13a] text-[#15171c] shadow-md hover:bg-[#c6f13a] hover:text-[#15171c];
+  }
+
+  .ops-stat-chip {
+    @apply flex h-10 w-10 items-center justify-center rounded-2xl;
   }
 }

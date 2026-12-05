@@ -96,6 +96,10 @@ function SloBody() {
   const [lastEval, setLastEval] = useState(/** @type {any} */ (null));
   const [lastBurn, setLastBurn] = useState(/** @type {any} */ (null));
   const [lastBudget, setLastBudget] = useState(/** @type {any} */ (null));
+  const [lastHistorical, setLastHistorical] = useState(/** @type {any} */ (null));
+  const [latencyThresholdMs, setLatencyThresholdMs] = useState('200');
+  const [budgetingStrategy, setBudgetingStrategy] = useState('OCCURRENCES');
+  const [minEligible, setMinEligible] = useState('20');
 
   const servicesQuery = useQuery({
     queryKey: ['directory', 'services', token],
@@ -283,6 +287,54 @@ function SloBody() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['directory', 'slo'] }),
   });
 
+  const merchantsQuery = useQuery({
+    queryKey: ['v1', 'merchants', token],
+    enabled: Boolean(token),
+    queryFn: () => opsApi.listMerchants(token),
+  });
+
+  const alertsQuery = useQuery({
+    queryKey: ['v1', 'alerts', token, serviceId],
+    enabled: Boolean(token) && Boolean(lastHistorical),
+    queryFn: () => opsApi.listSloAlerts(token, { serviceId, status: 'FIRING' }),
+  });
+
+  const historicalMutation = useMutation({
+    mutationFn: async () => {
+      const withMerchants = apiObservations.map((o, idx) => ({
+        ...o,
+        merchantId:
+          o.merchantId ??
+          (idx % 17 === 0 ? 'M-1007' : idx % 5 === 0 ? 'M-2044' : 'M-1001'),
+      }));
+      return opsApi.evaluateHistoricalSlo(token, {
+        runId: runId || undefined,
+        sloConfigId: activeConfig?.id,
+        serviceId,
+        windowStart: windowMeta.windowStart,
+        windowEnd: windowMeta.windowEnd,
+        evaluatedAt: windowMeta.windowEnd,
+        objective: Number(objective),
+        exclusionRules,
+        observations: withMerchants,
+        merchantObservations: withMerchants,
+        latencyThresholdMs: Number(latencyThresholdMs),
+        latencyObjective: 0.99,
+        budgetingStrategy,
+        minEligibleRequests: Number(minEligible),
+        persist: Boolean(runId && activeConfig?.id),
+      });
+    },
+    onSuccess: (data) => {
+      setLastHistorical(data);
+      setError(null);
+      void qc.invalidateQueries({ queryKey: ['v1', 'alerts'] });
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : 'Historical SLO evaluation failed');
+    },
+  });
+
   const serviceOptions = servicesQuery.data?.services ?? servicesQuery.data ?? [];
   const serviceList = Array.isArray(serviceOptions)
     ? serviceOptions
@@ -297,7 +349,15 @@ function SloBody() {
     replayMutation.isPending ||
     evaluateSliMutation.isPending ||
     evaluateBurnMutation.isPending ||
-    evaluateBudgetMutation.isPending;
+    evaluateBudgetMutation.isPending ||
+    historicalMutation.isPending;
+
+  const hist = lastHistorical?.result ?? null;
+  const merchantRows = hist?.merchants?.merchants ?? [];
+  const latency = hist?.latency ?? null;
+  const coverageR8 = hist?.coverage ?? null;
+  const burnTiers = hist?.burn?.tiers ?? [];
+  const strategyComparison = hist?.strategyComparison ?? null;
 
   return (
     <div>
@@ -603,7 +663,7 @@ function SloBody() {
             <p className="mt-2 text-sm text-red-700">{updateMutation.error.message}</p>
           ) : null}
           {updateMutation.isSuccess ? (
-            <p className="mt-2 text-sm text-teal-800">Configuration updated via API.</p>
+            <p className="mt-2 text-sm font-semibold text-ops-ink">Configuration updated via API.</p>
           ) : null}
         </Panel>
 
@@ -625,6 +685,276 @@ function SloBody() {
           )}
         </Panel>
       </div>
+
+      <Panel
+        className="mt-4 mb-4"
+        title="R8 — Historical SLO, latency & merchant reliability"
+        description="POST /api/v1/slo/evaluate-historical — coverage, counter resets, Occurrences/Timeslices, four burn tiers"
+      >
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="text-sm">
+            <span className="ops-label">Latency threshold (ms)</span>
+            <input
+              className="ops-input mt-1"
+              value={latencyThresholdMs}
+              onChange={(e) => setLatencyThresholdMs(e.target.value)}
+            />
+          </label>
+          <label className="text-sm">
+            <span className="ops-label">Budgeting strategy</span>
+            <select
+              className="ops-input mt-1"
+              value={budgetingStrategy}
+              onChange={(e) => setBudgetingStrategy(e.target.value)}
+            >
+              <option value="OCCURRENCES">Occurrences</option>
+              <option value="TIMESLICES">Timeslices</option>
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="ops-label">Min eligible (low-traffic)</span>
+            <input
+              className="ops-input mt-1"
+              value={minEligible}
+              onChange={(e) => setMinEligible(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="ops-btn-primary"
+            disabled={busy || apiObservations.length === 0}
+            onClick={() => historicalMutation.mutate()}
+          >
+            {historicalMutation.isPending ? 'Evaluating R8…' : 'Evaluate historical SLO (R8)'}
+          </button>
+          {activeConfig?.id ? (
+            <button
+              type="button"
+              className="ops-btn"
+              disabled={!token}
+              onClick={async () => {
+                try {
+                  const exported = await opsApi.exportSlo(token, activeConfig.id, 'json');
+                  const blob = new Blob([exported.yaml ?? JSON.stringify(exported, null, 2)], {
+                    type: 'text/yaml',
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `slo-${activeConfig.serviceId || 'export'}.yaml`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Export failed');
+                }
+              }}
+            >
+              Download OpenSLO export
+            </button>
+          ) : null}
+        </div>
+        {!hist ? (
+          <p className="mt-2 text-sm text-slate-500">
+            Run after observations are loaded. Merchant IDs are synthetic (M-1001 / M-1007 / M-2044).
+          </p>
+        ) : null}
+      </Panel>
+
+      {hist ? (
+        <>
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+            <MetricTile
+              label="Eval status"
+              value={hist.evaluationStatus ?? '—'}
+            />
+            <MetricTile
+              label="Coverage"
+              value={
+                coverageR8?.coveragePercent != null
+                  ? `${coverageR8.coveragePercent.toFixed(1)}%`
+                  : '—'
+              }
+            />
+            <MetricTile
+              label="Counter resets"
+              value={String(hist.counters?.resetCount ?? 0)}
+            />
+            <MetricTile
+              label="Latency SLI"
+              value={latency?.sli == null ? '—' : formatPercent(latency.sli)}
+            />
+            <MetricTile
+              label="p95 latency"
+              value={latency?.p95Ms != null ? `${Math.round(latency.p95Ms)} ms` : '—'}
+            />
+            <MetricTile
+              label="Occurrences SLI"
+              value={
+                hist.occurrences?.sli == null ? '—' : formatPercent(hist.occurrences.sli)
+              }
+            />
+          </div>
+
+          {coverageR8?.gaps?.length ? (
+            <div className="mb-4">
+              <StatePanel
+                variant="degraded"
+                message={`Scrape gaps: ${coverageR8.gaps.length} gap(s); missing ${coverageR8.missingSampleCount} of ${coverageR8.expectedSampleCount} minute samples. Gaps are not charted as zero traffic.`}
+              />
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 xl:grid-cols-2 mb-4">
+            <Panel title="Four burn-rate tiers (long vs short)">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-1 pr-2">Tier</th>
+                      <th className="py-1 pr-2">Long</th>
+                      <th className="py-1 pr-2">Short</th>
+                      <th className="py-1 pr-2">Thr</th>
+                      <th className="py-1">Decision</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {burnTiers.map((t) => (
+                      <tr key={t.tier} className="border-b border-slate-100">
+                        <td className="py-1 pr-2">T{t.tier}</td>
+                        <td className="py-1 pr-2 font-mono text-xs">
+                          {t.longWindow?.burnRate?.toFixed?.(3) ?? '—'}
+                        </td>
+                        <td className="py-1 pr-2 font-mono text-xs">
+                          {t.shortWindow?.burnRate?.toFixed?.(3) ?? '—'}
+                        </td>
+                        <td className="py-1 pr-2">{t.threshold}x</td>
+                        <td className="py-1">{t.decision}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+
+            <Panel title="Latency monitor">
+              <ul className="space-y-1 text-sm text-slate-700">
+                <li>p50: {latency?.p50Ms != null ? `${Math.round(latency.p50Ms)} ms` : '—'}</li>
+                <li>p95: {latency?.p95Ms != null ? `${Math.round(latency.p95Ms)} ms` : '—'}</li>
+                <li>p99: {latency?.p99Ms != null ? `${Math.round(latency.p99Ms)} ms` : '—'}</li>
+                <li>
+                  Exceeding threshold:{' '}
+                  {latency?.exceedingThresholdCount != null
+                    ? String(latency.exceedingThresholdCount)
+                    : '—'}
+                </li>
+                <li>
+                  Latency burn:{' '}
+                  {latency?.burnRate != null ? latency.burnRate.toFixed(3) : '—'}
+                </li>
+              </ul>
+            </Panel>
+
+            <Panel title="Occurrences vs Timeslices">
+              <p className="text-sm text-slate-700">
+                Occurrences SLI:{' '}
+                {hist.occurrences?.sli == null ? '—' : formatPercent(hist.occurrences.sli)}
+              </p>
+              <p className="text-sm text-slate-700">
+                Timeslices SLI:{' '}
+                {hist.timeslices?.sli == null ? '—' : formatPercent(hist.timeslices.sli)}
+              </p>
+              <p className="mt-2 text-xs text-slate-500">
+                {strategyComparison?.explanation ?? 'Run evaluation to compare strategies.'}
+              </p>
+              {hist.lowTraffic?.holdOrdinaryBurn ? (
+                <div className="mt-2">
+                  <StatePanel
+                    variant="insufficient"
+                    message={hist.lowTraffic.reason}
+                  />
+                </div>
+              ) : null}
+            </Panel>
+
+            <Panel title="Firing alerts (R8)">
+              {alertsQuery.isLoading ? (
+                <StatePanel variant="loading" />
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {(alertsQuery.data?.items ?? []).map((a) => (
+                    <li key={a.id} className="rounded border border-amber-100 bg-amber-50 px-3 py-2">
+                      <p className="font-medium">
+                        {a.alertType} · {a.status}
+                      </p>
+                      <p className="text-slate-600">{a.reason}</p>
+                    </li>
+                  ))}
+                  {(alertsQuery.data?.items ?? []).length === 0 ? (
+                    <p className="text-slate-500">No firing alerts.</p>
+                  ) : null}
+                </ul>
+              )}
+            </Panel>
+
+            <Panel
+              className="xl:col-span-2"
+              title="Merchant reliability"
+              description="Highlights unhealthy merchants even when aggregate looks healthy"
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-1 pr-2">Merchant</th>
+                      <th className="py-1 pr-2">Eligible</th>
+                      <th className="py-1 pr-2">Failed</th>
+                      <th className="py-1 pr-2">Avail SLI</th>
+                      <th className="py-1 pr-2">Latency SLI</th>
+                      <th className="py-1 pr-2">Status</th>
+                      <th className="py-1">Routes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {merchantRows.map((m) => (
+                      <tr
+                        key={m.merchantId}
+                        className={
+                          m.status === 'BREACHED'
+                            ? 'border-b border-red-100 bg-red-50'
+                            : 'border-b border-slate-100'
+                        }
+                      >
+                        <td className="py-1 pr-2 font-mono">{m.merchantId}</td>
+                        <td className="py-1 pr-2">{m.eligibleCount}</td>
+                        <td className="py-1 pr-2">{m.failureCount}</td>
+                        <td className="py-1 pr-2">
+                          {m.availabilitySli == null ? '—' : formatPercent(m.availabilitySli)}
+                        </td>
+                        <td className="py-1 pr-2">
+                          {m.latencySli == null ? '—' : formatPercent(m.latencySli)}
+                        </td>
+                        <td className="py-1 pr-2">{m.status}</td>
+                        <td className="py-1 text-xs">{(m.affectedRoutes ?? []).join(', ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Aggregate (request-weighted): eligible {hist.merchants?.aggregate?.eligibleCount ?? '—'}{' '}
+                · SLI{' '}
+                {hist.merchants?.aggregate?.availabilitySli == null
+                  ? '—'
+                  : formatPercent(hist.merchants.aggregate.availabilitySli)}
+                {' · '}
+                Merchants catalog: {(merchantsQuery.data?.items ?? []).map((m) => m.id).join(', ') || '—'}
+              </p>
+            </Panel>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

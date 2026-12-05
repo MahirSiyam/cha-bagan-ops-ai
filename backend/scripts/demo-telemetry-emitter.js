@@ -17,10 +17,16 @@
  *
  * Control (no secrets involved):
  *   curl -X POST localhost:9101/control -d '{"service":"payments-api","mode":"outage"}'
+ *   Browser / GET link (same effect):
+ *     http://127.0.0.1:9101/control?service=gateway-edge&mode=outage
  *   curl localhost:9101/state
  *
- * Modes (payments-api):  healthy | outage | single-pod | canary | mesh | idle
+ * Modes (payments-api / gateway-edge):  healthy | outage | single-pod | canary | mesh | idle
  * Modes (ledger-service): healthy | internal-errors | idle
+ *
+ * Tip: Active incidents only increase when a NEW open fingerprint appears.
+ * If payments-api already has an open incident, outage on payments-api will NOT
+ * bump the count — use gateway-edge outage, or resolve payments first then outage again.
  */
 import http from 'node:http';
 
@@ -38,6 +44,12 @@ const SERVICES = {
     onEdge: true,
     pods: ['payments-api-7f9c', 'payments-api-4d2b', 'payments-api-9a1e'],
     route: '/v1/payments',
+    mode: 'healthy',
+  },
+  'gateway-edge': {
+    onEdge: true,
+    pods: ['gateway-edge-0a1b', 'gateway-edge-0c2d'],
+    route: '/edge/proxy',
     mode: 'healthy',
   },
   'ledger-service': {
@@ -133,17 +145,21 @@ function tickService(service, cfg) {
     let overrides = {};
     switch (`${service}:${cfg.mode}`) {
       case 'payments-api:outage':
+      case 'gateway-edge:outage':
         // Edge-visible 5xx from every pod (most traffic fails).
         if (i % 5 !== 0) overrides = { status: 503, latencySeconds: 1.2, error: 'upstream connect error: connection pool overflow' };
         break;
       case 'payments-api:single-pod':
+      case 'gateway-edge:single-pod':
         if (pod === 0) overrides = { status: 500, latencySeconds: 0.9, error: 'pod-local failure: out of file descriptors' };
         break;
       case 'payments-api:canary':
+      case 'gateway-edge:canary':
         // 25% canary traffic (v2), all of it failing; stable traffic is healthy.
         if (i % 4 === 0) overrides = { canary: true, version: 'v2', status: 500, latencySeconds: 0.7, error: 'canary build panic' };
         break;
       case 'payments-api:mesh':
+      case 'gateway-edge:mesh':
         // Sidecar rejects some requests locally (429) before they reach the service.
         if (i % 3 === 0) overrides = { meshRejected: true, status: 429, latencySeconds: 0.004, error: 'mesh local rate limit' };
         break;
@@ -203,6 +219,33 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/state') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(Object.fromEntries(Object.entries(SERVICES).map(([k, v]) => [k, v.mode]))));
+    return;
+  }
+  // Browser-friendly control: GET /control?service=gateway-edge&mode=outage
+  if (req.method === 'GET' && req.url?.startsWith('/control')) {
+    try {
+      const url = new URL(req.url, 'http://127.0.0.1');
+      const service = url.searchParams.get('service');
+      const mode = url.searchParams.get('mode');
+      if (!service || !mode) throw new Error('query params service and mode are required');
+      if (!SERVICES[service]) throw new Error(`unknown service ${service}`);
+      SERVICES[service].mode = String(mode);
+      console.log(`[emitter] ${service} -> ${mode}`);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          service,
+          mode,
+          hint:
+            service === 'payments-api' && mode === 'outage'
+              ? 'If payments-api already has an open incident, Active incidents will stay the same. Use gateway-edge outage to add a second incident.'
+              : 'Wait ~15–45s for the next poll detection cycle.',
+        }),
+      );
+    } catch (error) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+    }
     return;
   }
   if (req.method === 'POST' && req.url === '/control') {

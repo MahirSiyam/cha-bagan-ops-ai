@@ -17,7 +17,7 @@ export const STATUS_CLASSES = {
   PLANNING: 'bg-cyan-50 text-cyan-800',
   AWAITING_APPROVAL: 'bg-amber-50 text-amber-900',
   EXECUTING: 'bg-blue-50 text-blue-800',
-  VERIFYING: 'bg-teal-50 text-teal-800',
+  VERIFYING: 'bg-[#c6f13a]/30 text-ops-ink',
   RESOLVED: 'bg-emerald-50 text-emerald-800',
   ESCALATED: 'bg-rose-50 text-rose-800',
 };

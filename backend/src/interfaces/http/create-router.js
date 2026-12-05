@@ -5,6 +5,7 @@ import { createTelemetryRouter } from './routes/telemetry-routes.js';
 import { createIncidentRouter } from './routes/incident-routes.js';
 import { createRemediationRouter } from './routes/remediation-routes.js';
 import { createSloRouter } from './routes/slo-routes.js';
+import { createAdvancedSloRouter } from './routes/advanced-slo-routes.js';
 import { createOverviewRouter } from './routes/overview-routes.js';
 import { createMeshRouter } from './routes/mesh-routes.js';
 import { createTelemetryHealthRouter } from './routes/telemetry-health-routes.js';
@@ -68,6 +69,16 @@ export function createApiRouter(deps) {
       createSloRouter({
         requireAuth: deps.requireAuth,
         sloController: deps.sloController,
+      }),
+    );
+  }
+
+  if (deps.advancedSloController) {
+    router.use(
+      '/v1',
+      createAdvancedSloRouter({
+        requireAuth: deps.requireAuth,
+        advancedSloController: deps.advancedSloController,
       }),
     );
   }

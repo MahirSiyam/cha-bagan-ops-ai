@@ -10,7 +10,7 @@ import { opsApi } from '../../services/ops-api.js';
 import { formatTimestamp } from '../../lib/status.js';
 
 const SOURCE_TONE = {
-  HEALTHY: 'bg-teal-50 text-teal-800 ring-teal-200',
+  HEALTHY: 'bg-[#c6f13a]/35 text-ops-ink',
   DEGRADED: 'bg-amber-50 text-amber-900 ring-amber-200',
   UNAVAILABLE: 'bg-red-50 text-red-800 ring-red-200',
   RECOVERING: 'bg-blue-50 text-blue-800 ring-blue-200',

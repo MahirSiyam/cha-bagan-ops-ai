@@ -108,7 +108,7 @@ function RemediationBody() {
                   <button
                     type="button"
                     className={`w-full rounded border px-3 py-2 text-left ${
-                      incidentId === inc.id ? 'border-teal-700 bg-teal-50' : 'border-slate-200'
+                      incidentId === inc.id ? 'border-transparent bg-[#c6f13a]/25' : 'border-slate-200'
                     }`}
                     onClick={() => setIncidentId(inc.id)}
                   >
@@ -135,7 +135,7 @@ function RemediationBody() {
           <Panel
             title="Plans & actions"
             actions={
-              <Link className="text-xs text-teal-800 underline" to={`/incidents/${incidentId}`}>
+              <Link className="text-xs font-semibold text-ops-ink underline decoration-[#c6f13a] underline-offset-2" to={`/incidents/${incidentId}`}>
                 Open incident
               </Link>
             }

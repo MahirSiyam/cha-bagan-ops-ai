@@ -37,7 +37,6 @@ export function LoginPage() {
       if (result.needsEmailConfirmation) {
         setInfo('Account created. Check your email to confirm, then sign in.');
       }
-      // If Supabase returns a session immediately, auth.session updates via onAuthStateChange.
     } catch (err) {
       setError(
         err instanceof Error
@@ -53,10 +52,15 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md">
-      <PageHeader
-        title="Operator sign-in"
-        description="Supabase Auth only. Operational data is loaded from Express APIs after authentication."
-      />
+      <div className="mb-6 text-center">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-ops-sidebar text-lg font-extrabold text-[#c6f13a] shadow-rail">
+          CB
+        </div>
+        <PageHeader
+          title="Operator sign-in"
+          description="Supabase Auth only. Operational data is loaded from Express APIs after authentication."
+        />
+      </div>
 
       {!auth.configured ? (
         <StatePanel
@@ -97,7 +101,7 @@ export function LoginPage() {
               />
             </label>
             {error ? <p className="text-sm text-red-700">{error}</p> : null}
-            {info ? <p className="text-sm text-teal-800">{info}</p> : null}
+            {info ? <p className="text-sm text-emerald-700">{info}</p> : null}
             <button
               type="submit"
               disabled={Boolean(pending)}

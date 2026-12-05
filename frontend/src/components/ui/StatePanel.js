@@ -15,11 +15,11 @@ export function StatePanel({
   action,
 }) {
   const styles = {
-    loading: 'border-slate-200 bg-white text-slate-600',
-    empty: 'border-slate-200 bg-white text-slate-600',
-    error: 'border-red-200 bg-red-50 text-red-800',
-    degraded: 'border-amber-200 bg-amber-50 text-amber-900',
-    insufficient: 'border-slate-300 bg-slate-50 text-slate-700',
+    loading: 'bg-white text-slate-600',
+    empty: 'bg-white text-slate-600',
+    error: 'bg-red-50 text-red-800',
+    degraded: 'bg-amber-50 text-amber-900',
+    insufficient: 'bg-slate-50 text-slate-700',
   }[variant];
 
   const defaults = {
@@ -37,9 +37,9 @@ export function StatePanel({
   }[variant];
 
   return (
-    <div className={`ops-panel px-4 py-8 text-center ${styles}`}>
-      <p className="text-sm font-semibold">{title ?? defaults.title}</p>
-      <p className="mx-auto mt-1 max-w-lg text-sm opacity-90">
+    <div className={`ops-panel px-5 py-10 text-center ${styles}`}>
+      <p className="text-sm font-bold tracking-tight">{title ?? defaults.title}</p>
+      <p className="mx-auto mt-1.5 max-w-lg text-sm opacity-90">
         {message ?? defaults.message}
       </p>
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}

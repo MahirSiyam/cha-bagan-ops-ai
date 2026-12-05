@@ -75,6 +75,9 @@ export const NAV_ITEMS = [
   { section: 'Lab', to: '/health', label: 'Platform Health', icon: Activity },
 ];
 
+/** Primary destinations for mobile bottom strip. */
+export const MOBILE_PRIMARY = ['/', '/incidents', '/slo', '/telemetry-health'];
+
 /**
  * @returns {Array<{ section: string, items: NavItem[] }>}
  */
@@ -87,4 +90,11 @@ export function navSections() {
     map.set(item.section, list);
   }
   return [...map.entries()].map(([section, items]) => ({ section, items }));
+}
+
+/**
+ * @returns {NavItem[]}
+ */
+export function mobilePrimaryItems() {
+  return MOBILE_PRIMARY.map((to) => NAV_ITEMS.find((item) => item.to === to)).filter(Boolean);
 }

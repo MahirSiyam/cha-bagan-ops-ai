@@ -1,0 +1,12 @@
+{
+  "_label": "SYNTHETIC — not an official challenge fixture",
+  "description": "Merchant M-1007 100% failure while aggregate payments-api stays healthy",
+  "serviceId": "payments-api",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "windowEnd": "2026-01-01T01:00:00.000Z",
+  "observations": [
+    {
+      "note": "99 healthy M-1001 successes omitted in this stub — unit test generates them programmatically"
+    }
+  ]
+}

@@ -1,7 +1,93 @@
 # Local observability stack for R7 (and R1–R6 live adapters).
 # Collector owns host OTLP ports 4317/4318. Tempo OTLP stays internal-only.
+#
+# App images (backend/frontend):
+#   docker compose up -d --build backend frontend
+# Auto-rebuild / sync on code change:
+#   docker compose watch
+#   (or: npm run docker:watch)
 
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.dev
+    env_file:
+      - ./backend/.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+      OTEL_COLLECTOR_HEALTH_URL: http://otel-collector:13133
+    ports:
+      - '3001:3001'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      - prometheus
+      - loki
+      - otel-collector
+    develop:
+      watch:
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./backend/package.json
+        - action: rebuild
+          path: ./backend/Dockerfile.dev
+        - action: sync
+          path: ./backend/src
+          target: /app/backend/src
+        - action: sync
+          path: ./backend/scripts
+          target: /app/backend/scripts
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.dev
+    env_file:
+      - ./frontend/.env
+    environment:
+      VITE_API_BASE_URL: http://localhost:3001
+    ports:
+      - '5173:5173'
+    depends_on:
+      - backend
+    develop:
+      watch:
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/Dockerfile.dev
+        - action: sync
+          path: ./frontend/src
+          target: /app/frontend/src
+        - action: sync
+          path: ./frontend/index.html
+          target: /app/frontend/index.html
+        - action: sync
+          path: ./frontend/vite.config.js
+          target: /app/frontend/vite.config.js
+        - action: sync
+          path: ./frontend/tailwind.config.js
+          target: /app/frontend/tailwind.config.js
+        - action: sync
+          path: ./frontend/postcss.config.js
+          target: /app/frontend/postcss.config.js
+        - action: sync
+          path: ./frontend/src/styles
+          target: /app/frontend/src/styles
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -28,6 +114,11 @@ services:
       - 'host.docker.internal:host-gateway'
     depends_on:
       - otel-collector
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./observability/prometheus/prometheus.yml
+          target: /etc/prometheus/prometheus.yml
 
   loki:
     image: grafana/loki:3.2.1
@@ -36,6 +127,11 @@ services:
       - ./observability/loki/loki-config.yaml:/etc/loki/config.yaml:ro
     ports:
       - '3100:3100'
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./observability/loki/loki-config.yaml
+          target: /etc/loki/config.yaml
 
   tempo:
     image: grafana/tempo:2.6.1
@@ -45,6 +141,11 @@ services:
     ports:
       - '3200:3200'
     # OTLP gRPC (4317) is internal — reached by otel-collector via the compose network.
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./observability/tempo/tempo.yaml
+          target: /etc/tempo/tempo.yaml
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.114.0
@@ -61,6 +162,11 @@ services:
     depends_on:
       - tempo
       - loki
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./observability/otel/otel-collector.yaml
+          target: /etc/otelcol-contrib/config.yaml
 
 volumes:
   cha_bagan_pg:

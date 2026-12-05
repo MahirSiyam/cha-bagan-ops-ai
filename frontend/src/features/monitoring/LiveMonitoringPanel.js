@@ -9,14 +9,14 @@ import { opsApi } from '../../services/ops-api.js';
 import { formatTimestamp } from '../../lib/status.js';
 
 const STATUS_TONE = {
-  SUCCEEDED: 'bg-teal-50 text-teal-800 ring-teal-200',
-  DEGRADED: 'bg-amber-50 text-amber-900 ring-amber-200',
-  INSUFFICIENT_EVIDENCE: 'bg-slate-100 text-slate-700 ring-slate-300',
-  FAILED: 'bg-red-50 text-red-800 ring-red-200',
-  RUNNING: 'bg-blue-50 text-blue-800 ring-blue-200',
-  UP: 'bg-teal-50 text-teal-800 ring-teal-200',
-  DOWN: 'bg-red-50 text-red-800 ring-red-200',
-  UNKNOWN: 'bg-slate-100 text-slate-600 ring-slate-300',
+  SUCCEEDED: 'bg-[#c6f13a]/35 text-ops-ink',
+  DEGRADED: 'bg-amber-50 text-amber-900',
+  INSUFFICIENT_EVIDENCE: 'bg-slate-100 text-slate-700',
+  FAILED: 'bg-red-50 text-red-800',
+  RUNNING: 'bg-sky-50 text-sky-800',
+  UP: 'bg-[#c6f13a]/35 text-ops-ink',
+  DOWN: 'bg-red-50 text-red-800',
+  UNKNOWN: 'bg-slate-100 text-slate-600',
 };
 
 /** @param {string} status */
@@ -196,7 +196,10 @@ export function LiveMonitoringView({ isLoading, error, data, onRetry }) {
             <ul className="space-y-2 text-sm">
               {data.activeIncidents.map((inc) => (
                 <li key={inc.id} className="flex justify-between gap-3">
-                  <Link className="text-teal-800 hover:underline" to={`/incidents/${inc.id}`}>
+                  <Link
+                    className="font-semibold text-ops-ink underline decoration-[#c6f13a]/60 underline-offset-2"
+                    to={`/incidents/${inc.id}`}
+                  >
                     {inc.summary || inc.id}
                   </Link>
                   <span className="text-xs text-slate-500">

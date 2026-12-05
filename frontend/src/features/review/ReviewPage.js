@@ -91,7 +91,7 @@ function ReviewList({ title, empty, rows }) {
                 <SeverityBadge severity={row.severity} />
                 <StatusBadge status={row.status} />
               </div>
-              <Link className="font-medium text-teal-800 hover:underline" to={`/incidents/${row.id}`}>
+              <Link className="font-medium font-semibold text-ops-ink underline decoration-[#c6f13a]/60 underline-offset-2" to={`/incidents/${row.id}`}>
                 {row.summary || row.id}
               </Link>
               <p className="mt-1 font-mono text-[11px] text-slate-500">{row.serviceId}</p>

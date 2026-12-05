@@ -6,7 +6,7 @@ import { severityClass, statusClass } from '../../lib/status.js';
 export function Badge({ children, className = '' }) {
   return (
     <span
-      className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${className}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${className}`}
     >
       {children}
     </span>
@@ -24,5 +24,5 @@ export function SeverityBadge({ severity }) {
  * @param {{ status?: string|null }} props
  */
 export function StatusBadge({ status }) {
-  return <Badge className={`${statusClass(status)} ring-transparent`}>{status ?? '—'}</Badge>;
+  return <Badge className={statusClass(status)}>{status ?? '—'}</Badge>;
 }

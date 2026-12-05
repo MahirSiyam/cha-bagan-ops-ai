@@ -59,7 +59,7 @@ function SimulationBody() {
               type="button"
               className={`rounded border px-3 py-2 text-sm font-medium ${
                 scenarioCode === code
-                  ? 'border-teal-800 bg-teal-800 text-white'
+                  ? 'border-0 bg-[#c6f13a] text-ops-ink'
                   : 'border-slate-300 bg-white'
               }`}
               onClick={() => setScenarioCode(code)}
@@ -109,7 +109,7 @@ function SimulationBody() {
             </dl>
             {runId ? (
               <Link
-                className="mt-3 inline-block text-sm text-teal-800 underline"
+                className="mt-3 inline-block text-sm font-semibold text-ops-ink underline decoration-[#c6f13a] underline-offset-2"
                 to={`/evidence?runId=${encodeURIComponent(runId)}`}
               >
                 Open evidence explorer
@@ -128,7 +128,7 @@ function SimulationBody() {
               <ul className="space-y-2 text-sm">
                 {detected.map((inc) => (
                   <li key={inc.id}>
-                    <Link className="text-teal-800 underline" to={`/incidents/${inc.id}`}>
+                    <Link className="font-semibold text-ops-ink underline decoration-[#c6f13a] underline-offset-2" to={`/incidents/${inc.id}`}>
                       {inc.summary || inc.id}
                     </Link>
                   </li>

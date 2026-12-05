@@ -23,6 +23,7 @@ import { createPgConfigObjectRepository } from './repositories/pg-config-object-
 import { createPgTelemetryPollStateRepository } from './repositories/pg-telemetry-poll-state-repository.js';
 import { createPgIncidentDetectionRepository } from './repositories/pg-incident-detection-repository.js';
 import { createPgTelemetryHealthRepository } from './repositories/pg-telemetry-health-repository.js';
+import { createPgSloAlertRepository } from './repositories/pg-slo-alert-repository.js';
 
 /**
  * @param {import('./sql.js').PgExecutor} executor
@@ -65,5 +66,6 @@ export function createRepositories(executor) {
     pollState: createPgTelemetryPollStateRepository(executor),
     incidentDetections: createPgIncidentDetectionRepository(executor),
     telemetryHealth: createPgTelemetryHealthRepository(executor),
+    sloAlerts: createPgSloAlertRepository(executor),
   };
 }

@@ -158,6 +158,40 @@ export const opsApi = {
   listSloEvaluations: (token, runId) =>
     authed(token, `/api/slo/evaluations?runId=${encodeURIComponent(runId)}`),
 
+  /** R8 advanced SLO APIs */
+  listV1Slo: (token, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.serviceId) q.set('serviceId', params.serviceId);
+    if (params.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return authed(token, `/api/v1/slo${qs ? `?${qs}` : ''}`);
+  },
+  evaluateHistoricalSlo: (token, body) =>
+    authed(token, '/api/v1/slo/evaluate-historical', { method: 'POST', body }),
+  getSloCoverage: (token, id) =>
+    authed(token, `/api/v1/slo/${encodeURIComponent(id)}/coverage`),
+  getSloLatency: (token, id) =>
+    authed(token, `/api/v1/slo/${encodeURIComponent(id)}/latency`),
+  getSloTimeslices: (token, id) =>
+    authed(token, `/api/v1/slo/${encodeURIComponent(id)}/timeslices`),
+  getSloBurnRates: (token, id) =>
+    authed(token, `/api/v1/slo/${encodeURIComponent(id)}/burn-rates`),
+  exportSlo: (token, id, format = 'json') =>
+    authed(token, `/api/v1/slo/${encodeURIComponent(id)}/export?format=${format}`),
+  patchSlo: (token, id, body) =>
+    authed(token, `/api/v1/slo/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  listMerchants: (token) => authed(token, '/api/v1/merchants'),
+  getMerchantSlo: (token, id) =>
+    authed(token, `/api/v1/merchants/${encodeURIComponent(id)}/slo`),
+  listSloAlerts: (token, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set('status', params.status);
+    if (params.serviceId) q.set('serviceId', params.serviceId);
+    if (params.merchantId) q.set('merchantId', params.merchantId);
+    const qs = q.toString();
+    return authed(token, `/api/v1/alerts${qs ? `?${qs}` : ''}`);
+  },
+
   retrieveEvidence: (token, runId, params = {}) => {
     const q = new URLSearchParams();
     if (params.kind) q.set('kind', params.kind);

@@ -1,0 +1,22 @@
+**/node_modules
+frontend/package-lock.json
+backend/package-lock.json
+**/npm-debug.log*
+**/.env
+**/.env.*
+!**/.env.example
+# frontend/.env is injected at runtime via compose env_file (not baked into image)
+**/coverage
+**/dist
+.git
+.gitignore
+**/.DS_Store
+docs
+fixtures
+observability
+supabase
+**/*.md
+backend/tests
+frontend/tests
+agent-transcripts
+.cursor

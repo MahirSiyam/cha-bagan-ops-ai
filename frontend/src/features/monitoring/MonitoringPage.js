@@ -72,7 +72,7 @@ function MonitoringBody() {
             key={c.id}
             type="button"
             className={`ops-panel px-4 py-3 text-left shadow-panel ${
-              category === c.id ? 'ring-2 ring-teal-700' : ''
+              category === c.id ? 'ring-2 ring-[#c6f13a]' : ''
             }`}
             onClick={() => {
               setCategory((prev) => (prev === c.id ? '' : c.id));
@@ -124,7 +124,7 @@ function MonitoringBody() {
                     {rows.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          <Link className="text-teal-800 hover:underline" to={`/incidents/${row.id}`}>
+                          <Link className="font-semibold text-ops-ink underline decoration-[#c6f13a]/60 underline-offset-2" to={`/incidents/${row.id}`}>
                             {row.summary || row.id}
                           </Link>
                         </td>
