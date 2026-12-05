@@ -18,12 +18,17 @@ services:
       HOST: 0.0.0.0
       PORT: 3001
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080
+      FIXTURES_DIR: /app/fixtures
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
       TEMPO_URL: http://tempo:3200
       OTEL_COLLECTOR_HEALTH_URL: http://otel-collector:13133
     ports:
       - '3001:3001'
+    volumes:
+      - ./backend/src:/app/backend/src
+      - ./backend/scripts:/app/backend/scripts
+      - ./fixtures:/app/fixtures:ro
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     depends_on:
@@ -46,6 +51,9 @@ services:
         - action: sync
           path: ./backend/scripts
           target: /app/backend/scripts
+        - action: sync
+          path: ./fixtures
+          target: /app/fixtures
 
   frontend:
     build:
@@ -57,6 +65,13 @@ services:
       VITE_API_BASE_URL: http://localhost:3001
     ports:
       - '5173:5173'
+    volumes:
+      - ./frontend/src:/app/frontend/src
+      - ./frontend/public:/app/frontend/public
+      - ./frontend/index.html:/app/frontend/index.html
+      - ./frontend/vite.config.js:/app/frontend/vite.config.js
+      - ./frontend/tailwind.config.js:/app/frontend/tailwind.config.js
+      - ./frontend/postcss.config.js:/app/frontend/postcss.config.js
     depends_on:
       - backend
     develop:

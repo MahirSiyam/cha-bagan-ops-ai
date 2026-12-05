@@ -17,6 +17,8 @@ COPY package.json ./
 COPY backend/package.json ./backend/
 COPY backend/src ./backend/src
 COPY backend/scripts ./backend/scripts
+COPY fixtures ./fixtures
+ENV FIXTURES_DIR=/app/fixtures
 WORKDIR /app/backend
 EXPOSE 3001
 CMD ["node", "src/server.js"]

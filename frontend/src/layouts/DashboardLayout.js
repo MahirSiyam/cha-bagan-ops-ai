@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { CircleHelp, LogOut, Menu, X } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import { mobilePrimaryItems, NAV_ITEMS, navSections } from '../lib/nav.js';
 import { useOperator } from '../hooks/useOperator.js';
 
@@ -23,56 +23,73 @@ export function DashboardLayout() {
   const isLogin = location.pathname === '/login';
 
   return (
-    <div className="min-h-screen lg:pl-[5.25rem]">
-      {/* Desktop icon rail */}
+    <div className="min-h-dvh overflow-x-hidden lg:pl-[15.75rem]">
+      {/* Desktop labeled sidebar */}
       <aside
-        className="fixed inset-y-3 left-3 z-40 hidden w-[4.25rem] flex-col items-center rounded-[1.75rem] bg-ops-sidebar py-4 shadow-rail lg:flex"
+        className="fixed bottom-3 left-3 top-3 z-40 hidden w-[14.5rem] max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-[1.75rem] bg-ops-sidebar py-3 shadow-rail lg:flex"
         aria-label="Primary"
       >
         <Link
           to="/"
-          className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-sm font-extrabold tracking-tight text-[#c6f13a]"
+          className="mx-3 mb-3 flex items-center gap-2.5 rounded-2xl bg-white/10 px-3 py-2.5"
           title="CHA-BAGAN OPS AI"
         >
-          CB
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#c6f13a] text-xs font-extrabold tracking-tight text-ops-ink">
+            CB
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-bold text-white">CHA-BAGAN</span>
+            <span className="block truncate text-[10px] font-medium uppercase tracking-wide text-white/45">
+              Ops AI
+            </span>
+          </span>
         </Link>
 
-        <nav className="flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/'}
-                title={item.label}
-                className={({ isActive }) =>
-                  `ops-rail-link ${isActive ? 'ops-rail-link-active' : ''}`
-                }
-              >
-                <Icon className="h-5 w-5" aria-hidden />
-                <span className="sr-only">{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav className="ops-scrollbar-none flex min-h-0 w-full flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2">
+          {sections.map(({ section, items }) => (
+            <div key={section} className="mb-2">
+              <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">
+                {section}
+              </p>
+              <ul className="space-y-0.5">
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        end={item.to === '/'}
+                        title={item.label}
+                        className={({ isActive }) =>
+                          `ops-side-link ${isActive ? 'ops-side-link-active' : ''}`
+                        }
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                        <span className="truncate">{item.label}</span>
+                      </NavLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
-        <div className="mt-2 flex flex-col items-center gap-1.5 border-t border-white/10 pt-3">
-          <Link to="/health" title="Platform Health" className="ops-rail-link">
-            <CircleHelp className="h-5 w-5" />
-          </Link>
+        <div className="mx-2 mt-1 shrink-0 border-t border-white/10 px-1 pt-2">
           {signedIn ? (
             <button
               type="button"
               title="Sign out"
-              className="ops-rail-link"
+              className="ops-side-link w-full"
               onClick={() => auth.signOut()}
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Sign out</span>
             </button>
           ) : (
-            <Link to="/login" title="Sign in" className="ops-rail-link">
-              <LogOut className="h-5 w-5" />
+            <Link to="/login" title="Sign in" className="ops-side-link">
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Sign in</span>
             </Link>
           )}
         </div>
@@ -86,9 +103,10 @@ export function DashboardLayout() {
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[18rem] max-w-[88vw] flex-col bg-ops-sidebar text-slate-200 transition-transform lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] flex-col bg-ops-sidebar text-slate-200 transition-transform duration-200 ease-out lg:hidden ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
+        aria-hidden={!open}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
           <Link to="/" className="min-w-0" onClick={() => setOpen(false)}>
@@ -105,7 +123,7 @@ export function DashboardLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Primary">
+        <nav className="ops-scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3" aria-label="Primary">
           {sections.map(({ section, items }) => (
             <div key={section} className="mb-4">
               <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
@@ -121,15 +139,11 @@ export function DashboardLayout() {
                         end={item.to === '/'}
                         onClick={() => setOpen(false)}
                         className={({ isActive }) =>
-                          `flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium ${
-                            isActive
-                              ? 'bg-[#c6f13a] text-ops-ink'
-                              : 'text-white/75 hover:bg-white/10 hover:text-white'
-                          }`
+                          `ops-side-link ${isActive ? 'ops-side-link-active' : ''}`
                         }
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                        <span>{item.label}</span>
+                        <span className="truncate">{item.label}</span>
                       </NavLink>
                     </li>
                   );
@@ -139,10 +153,10 @@ export function DashboardLayout() {
           ))}
         </nav>
 
-        <div className="border-t border-white/10 px-4 py-3 text-xs text-white/60">
+        <div className="shrink-0 border-t border-white/10 px-4 py-3 text-xs text-white/60">
           {signedIn ? (
             <div className="space-y-2">
-              <div>
+              <div className="min-w-0">
                 <p className="truncate font-semibold text-white">
                   {operator?.displayName ?? email ?? 'Operator'}
                 </p>
@@ -165,13 +179,13 @@ export function DashboardLayout() {
         </div>
       </aside>
 
-      <div className={`min-w-0 ${isLogin ? '' : 'pb-20 lg:pb-0'}`}>
+      <div className={`min-w-0 ${isLogin ? '' : 'pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0'}`}>
         {!isLogin ? (
-          <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5 lg:px-6">
-            <div className="flex items-center gap-3 rounded-[1.5rem] bg-white/80 px-3 py-3 shadow-panel backdrop-blur-md sm:px-5">
+          <header className="sticky top-0 z-30 px-3 pt-3 sm:px-4 lg:px-6">
+            <div className="flex min-w-0 items-center gap-2 rounded-[1.25rem] bg-white/85 px-3 py-2.5 shadow-panel backdrop-blur-md sm:gap-3 sm:rounded-[1.5rem] sm:px-5 sm:py-3">
               <button
                 type="button"
-                className="rounded-2xl bg-slate-100 p-2 text-ops-ink lg:hidden"
+                className="shrink-0 rounded-2xl bg-slate-100 p-2 text-ops-ink lg:hidden"
                 onClick={() => setOpen(true)}
                 aria-label="Open navigation"
               >
@@ -179,22 +193,27 @@ export function DashboardLayout() {
               </button>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-lg font-bold tracking-tight text-ops-ink sm:text-xl">
+                <p className="truncate text-base font-bold tracking-tight text-ops-ink sm:text-xl">
                   {greeting}, {displayName}
                 </p>
-                <p className="truncate text-xs text-slate-500 sm:text-sm">
+                <p className="mt-0.5 hidden truncate text-xs text-slate-500 sm:block sm:text-sm">
                   CHA-BAGAN OPS AI · evidence-based incident command
                 </p>
               </div>
 
-              <div className="hidden items-center gap-2 sm:flex">
-                <span className="ops-btn-dark px-4 py-1.5 text-xs">Live</span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ops-ink px-2.5 py-1 text-[11px] font-semibold text-white sm:px-4 sm:py-1.5 sm:text-xs">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#c6f13a]" aria-hidden />
+                  Live
+                </span>
               </div>
             </div>
           </header>
         ) : null}
 
-        <main className={`px-3 py-4 sm:px-5 lg:px-6 ${isLogin ? 'py-10' : ''}`}>
+        <main
+          className={`min-w-0 px-3 py-4 sm:px-4 lg:px-6 ${isLogin ? 'py-8 sm:py-10' : ''}`}
+        >
           <Outlet />
         </main>
       </div>
@@ -202,7 +221,8 @@ export function DashboardLayout() {
       {/* Mobile bottom strip */}
       {!isLogin ? (
         <nav
-          className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-[1.5rem] bg-ops-sidebar px-2 py-2 shadow-rail lg:hidden"
+          className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-[1.5rem] bg-ops-sidebar px-1 py-2 shadow-rail sm:px-2 lg:hidden"
+          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
           aria-label="Quick navigation"
         >
           {primaryMobile.map((item) => {
@@ -217,7 +237,7 @@ export function DashboardLayout() {
                   `ops-rail-link ${isActive ? 'ops-rail-link-active' : ''}`
                 }
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-5 w-5 shrink-0" />
                 <span className="sr-only">{item.label}</span>
               </NavLink>
             );

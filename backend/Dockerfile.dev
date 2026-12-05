@@ -10,10 +10,12 @@ COPY backend/package.json ./backend/
 RUN npm ci
 
 COPY backend ./backend
+COPY fixtures ./fixtures
 
 WORKDIR /app/backend
 ENV NODE_ENV=development
 ENV HOST=0.0.0.0
 ENV PORT=3001
+ENV FIXTURES_DIR=/app/fixtures
 EXPOSE 3001
 CMD ["npm", "run", "dev"]

@@ -119,13 +119,15 @@ function IncidentDetailBody() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SeverityBadge severity={incident.severity} />
-        <StatusBadge status={incident.status} />
-        <span className="text-xs text-slate-500">Decision: {incident.decisionStatus}</span>
-        <span className="text-xs text-slate-500">
-          Entered {formatTimestamp(incident.statusEnteredAt)}
-        </span>
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-wrap items-center gap-2">
+          <SeverityBadge severity={incident.severity} />
+          <StatusBadge status={incident.status} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-0.5 text-xs text-slate-500 sm:flex-row sm:gap-3">
+          <span className="truncate">Decision: {incident.decisionStatus}</span>
+          <span className="truncate">Entered {formatTimestamp(incident.statusEnteredAt)}</span>
+        </div>
       </div>
 
       {actionError ? (
@@ -134,10 +136,10 @@ function IncidentDetailBody() {
         </div>
       ) : null}
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="mb-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
         <button
           type="button"
-          className="ops-btn"
+          className="ops-btn w-full sm:w-auto"
           disabled={Boolean(busyKey)}
           onClick={() => runAction('investigate', () => mutations.investigate.mutateAsync({}))}
         >
@@ -145,7 +147,7 @@ function IncidentDetailBody() {
         </button>
         <button
           type="button"
-          className="ops-btn"
+          className="ops-btn w-full sm:w-auto"
           disabled={Boolean(busyKey)}
           onClick={() => runAction('blast', () => mutations.blastRadius.mutateAsync({}))}
         >
@@ -153,7 +155,7 @@ function IncidentDetailBody() {
         </button>
         <button
           type="button"
-          className="ops-btn"
+          className="ops-btn w-full sm:w-auto"
           disabled={Boolean(busyKey)}
           onClick={() => runAction('severity', () => mutations.severity.mutateAsync({}))}
         >
@@ -161,7 +163,7 @@ function IncidentDetailBody() {
         </button>
         <button
           type="button"
-          className="ops-btn"
+          className="ops-btn w-full sm:w-auto"
           disabled={Boolean(busyKey)}
           onClick={() =>
             runAction('propose', () => mutations.propose.mutateAsync({ useLlm: false }))
@@ -171,7 +173,7 @@ function IncidentDetailBody() {
         </button>
         <button
           type="button"
-          className="ops-btn"
+          className="ops-btn w-full sm:w-auto"
           disabled={Boolean(busyKey)}
           onClick={() => runAction('verify', () => mutations.verify.mutateAsync({}))}
         >
@@ -179,7 +181,7 @@ function IncidentDetailBody() {
         </button>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <Panel title="Lifecycle timeline" description="Audit state transitions and decisions">
           {auditEvents.length === 0 ? (
             <p className="text-sm text-slate-500">No audit events yet.</p>

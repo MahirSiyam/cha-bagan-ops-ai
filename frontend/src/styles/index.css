@@ -26,9 +26,14 @@
   --chart-5: #f87171;
 }
 
+html {
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   color: var(--ops-ink);
   background:
@@ -38,7 +43,31 @@ body {
 }
 
 #root {
-  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+/* Keep scroll, hide native scrollbar (rail + drawers). Outside @layer for specificity. */
+.ops-scrollbar-none,
+aside[aria-label='Primary'] nav {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+  scrollbar-color: transparent transparent !important;
+}
+
+.ops-scrollbar-none::-webkit-scrollbar,
+aside[aria-label='Primary'] nav::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+  background: transparent !important;
+}
+
+.ops-scrollbar-none::-webkit-scrollbar-thumb,
+.ops-scrollbar-none::-webkit-scrollbar-track,
+aside[aria-label='Primary'] nav::-webkit-scrollbar-thumb,
+aside[aria-label='Primary'] nav::-webkit-scrollbar-track {
+  background: transparent !important;
 }
 
 @layer components {
@@ -83,11 +112,19 @@ body {
   }
 
   .ops-rail-link {
-    @apply flex h-11 w-11 items-center justify-center rounded-2xl text-white/70 transition hover:bg-white/10 hover:text-white;
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white/70 transition hover:bg-white/10 hover:text-white;
   }
 
   .ops-rail-link-active {
     @apply bg-[#c6f13a] text-[#15171c] shadow-md hover:bg-[#c6f13a] hover:text-[#15171c];
+  }
+
+  .ops-side-link {
+    @apply flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium text-white/75 transition hover:bg-white/10 hover:text-white;
+  }
+
+  .ops-side-link-active {
+    @apply bg-[#c6f13a] font-semibold text-[#15171c] shadow-md hover:bg-[#c6f13a] hover:text-[#15171c];
   }
 
   .ops-stat-chip {
